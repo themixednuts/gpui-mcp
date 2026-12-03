@@ -70,6 +70,16 @@ jobs:
       - name: Build integration test fixture
         run: cargo build -p gpui-mcp-demo --locked
 
+      # A display that has gone to sleep stops refreshing: Metal display links
+      # stop calling back and the window server stops compositing, so native
+      # captures keep returning the last composited frame.
+      - name: Keep the macOS display awake
+        if: runner.os == 'macOS'
+        run: |
+          pmset -g
+          pmset -g assertions
+          nohup caffeinate -d -i -u -t 7200 >/dev/null 2>&1 &
+
       - name: Test workspace
         run: cargo test --workspace --features gpui-mcp/test-support,gpui-mcp-html/dev-watch,gpui-mcp-html/visual-parity --locked
 
