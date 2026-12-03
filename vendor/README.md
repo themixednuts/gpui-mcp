@@ -9,6 +9,7 @@ GPUI ships an equivalent.
 | `gpui/` | GPUI 0.2.2 from Zed commit `27bbbc1cc480a7500cec122f120e796d1fb8500c` | The `zed` backend |
 | `gpui_wgpu/` | GPUI's wgpu renderer from the same Zed commit, built against the wgpu 30 release | The `zed` backend on Linux, FreeBSD and the web |
 | `gpui_macos/` | GPUI's macOS platform from the same Zed commit, drawing without its Metal display link when the link stops answering | The `zed` backend on macOS |
+| `gpui_windows/` | GPUI's Windows platform from the same Zed commit, compiling its shaders at startup when the build can't run fxc and keeping its composition target topmost | The `zed` backend on Windows |
 | `gpui-pre/` | The crates.io `gpui-pre` 0.3.7 release (Zed commit `1a28cff4b409169bac058bca40dfbfeb7621d19b`), as used by GPUI Kit 0.7.0 | The `gpui-pre` backend |
 | `gpui-ce/` | The crates.io `gpui-ce` 0.2.2 release, the community fork of GPUI | The `gpui-ce` backend |
 | `patches/<crate>/<version>/` | The patches for each supported `gpui-pre` and `gpui-ce` version | `gpui-pre/`, `gpui-ce/` and downstream apps |
@@ -36,6 +37,16 @@ GitHub's macOS runners the link sometimes stopped calling back, so the window
 stopped drawing. When a wake goes unanswered, this copy draws the frame
 without the link and attaches a new one;
 [`gpui_macos/PATCHES.md`](gpui_macos/PATCHES.md) has the evidence.
+
+## `gpui_windows/`
+
+Zed's build script decides how to get shader bytecode from its own `cfg`s,
+which describe the host, so a Windows app built from Linux shipped no shaders
+and failed to create its renderer. This copy decides from the target. A build
+that can't run fxc embeds the HLSL and compiles it at startup with
+d3dcompiler_47. It also keeps GPUI on the window's topmost composition target,
+as before Zed moved it, so an app can draw its own visual beneath GPUI.
+[`gpui_windows/PATCHES.md`](gpui_windows/PATCHES.md) has the details.
 
 ## `gpui-pre/` and `gpui-ce/`
 

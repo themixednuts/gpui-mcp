@@ -35,6 +35,7 @@ gpui = { git = "https://github.com/themixednuts/gpui-mcp", branch = "main" }
 gpui = { git = "https://github.com/themixednuts/gpui-mcp", branch = "main" }
 gpui_wgpu = { git = "https://github.com/themixednuts/gpui-mcp", branch = "main" }
 gpui_macos = { git = "https://github.com/themixednuts/gpui-mcp", branch = "main" }
+gpui_windows = { git = "https://github.com/themixednuts/gpui-mcp", branch = "main" }
 ```
 
 Both `gpui` patches are required. They keep your app, `gpui_platform`, and the
@@ -45,7 +46,11 @@ uses wgpu itself links one wgpu; see
 [`vendor/gpui_wgpu/PATCHES.md`](vendor/gpui_wgpu/PATCHES.md). The
 `gpui_macos` patch keeps a macOS window drawing when its display link stops
 calling back; see
-[`vendor/gpui_macos/PATCHES.md`](vendor/gpui_macos/PATCHES.md).
+[`vendor/gpui_macos/PATCHES.md`](vendor/gpui_macos/PATCHES.md). The
+`gpui_windows` patch lets a Windows app built from Linux or macOS draw: such a
+build can't run fxc, so the renderer compiles its shaders at startup. It also
+keeps GPUI's composition target topmost, so an app can draw beneath GPUI; see
+[`vendor/gpui_windows/PATCHES.md`](vendor/gpui_windows/PATCHES.md).
 
 Install the bridge when you open a window:
 

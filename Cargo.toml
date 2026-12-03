@@ -10,7 +10,7 @@ members = [
     "examples/runtime-showcase",
     "xtask",
 ]
-exclude = ["vendor/gpui", "vendor/gpui_macos", "vendor/gpui_wgpu", "vendor/gpui-pre", "vendor/gpui-ce", "examples/gpui-kit"]
+exclude = ["vendor/gpui", "vendor/gpui_macos", "vendor/gpui_wgpu", "vendor/gpui_windows", "vendor/gpui-pre", "vendor/gpui-ce", "examples/gpui-kit"]
 default-members = ["crates/gpui-mcp-server"]
 resolver = "3"
 
@@ -101,3 +101,7 @@ gpui_wgpu = { path = "vendor/gpui_wgpu" }
 # GPUI's macOS platform with its Metal display link kept running; see
 # vendor/gpui_macos/PATCHES.md.
 gpui_macos = { path = "vendor/gpui_macos" }
+# GPUI's Windows platform, which can compile its shaders at startup when the
+# build can't run fxc and keeps its composition target topmost; see
+# vendor/gpui_windows/PATCHES.md.
+gpui_windows = { path = "vendor/gpui_windows" }
