@@ -1,0 +1,44 @@
+# gpui_windows patch inventory
+
+This directory is Zed's `gpui_windows` at commit
+`27bbbc1cc480a7500cec122f120e796d1fb8500c`, the same commit as
+[`../gpui/`](../gpui/PATCHES.md), with one change.
+
+## Shaders for Windows builds made on another OS
+
+Zed's `build.rs` picks the shader source with `#[cfg(target_os = "windows")]`
+and `#[cfg(not(debug_assertions))]`. In a build script those describe the host
+and the build script's own profile, not the crate being built. The renderer
+then picks with `debug_assertions`:
+
+- With debug assertions on, it compiles `shaders.hlsl` at startup with
+  `D3DCompileFromFile`, from `CARGO_MANIFEST_DIR`. That path is on the build
+  machine, so an app built on one machine and run on another fails with
+  `Creating DirectX renderer`.
+- With them off, it includes `$OUT_DIR/shaders_bytes.rs`, which `build.rs`
+  writes only when the host is Windows. A build from Linux or macOS doesn't
+  compile.
+
+This copy decides from the target:
+
+- `build.rs` reads `CARGO_CFG_TARGET_OS` and `PROFILE`. A `release` build on a
+  Windows host still compiles every module with fxc (`GPUI_FXC_PATH` still
+  overrides the search) and embeds the bytecode, as Zed does.
+- Any other Windows build sets the `gpui_windows_runtime_shaders` cfg. The
+  crate then embeds `shaders.hlsl` and `alpha_correction.hlsl` with
+  `include_str!` and compiles each module when the renderer starts, with
+  `D3DCompile` from d3dcompiler_47, which ships with Windows 10 and later.
+  It uses `D3DCOMPILE_OPTIMIZATION_LEVEL3`, fxc's `/O3`, instead of Zed's
+  `D3DCOMPILE_DEBUG | D3DCOMPILE_SKIP_OPTIMIZATION`. `D3DCompile` reads from
+  memory and can't follow `#include`, so the one include is written out in
+  place, with `#line` directives so errors name the original file and line.
+  A compile error is logged with its message, as Zed logs it.
+
+`debug_assertions` no longer chooses where shaders come from. The diagnostics
+Zed gates on it (live-object reports, the DXGI debug layer) are unchanged.
+Debug builds on Windows lose Zed's debug shader info and pick up edits to
+`shaders.hlsl` on rebuild rather than on restart.
+
+As in `../gpui/`, `Cargo.toml` has Zed workspace inheritance unwound so the
+crate builds outside the Zed workspace. Drop this change once Zed's build
+script reads the target from Cargo's environment.
