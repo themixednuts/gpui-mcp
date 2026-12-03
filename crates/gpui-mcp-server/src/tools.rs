@@ -20,7 +20,7 @@ use rmcp::{
         ContentBlock, CreateTaskResult, ErrorData, GetTaskParams, GetTaskResult, Implementation,
         ListResourceTemplatesResult, ListResourcesResult, ListToolsResult, PaginatedRequestParams,
         ProtocolVersion, ReadResourceRequestParams, ReadResourceResponse, ReadResourceResult,
-        Resource, ResourceContents, ResultType, ServerCapabilities, ServerInfo,
+        Resource, ResourceContents, ResultType, ServerCapabilities, ServerConfig,
         SubscribeRequestParams, SubscriptionFilter, UnsubscribeRequestParams, UpdateTaskParams,
     },
     service::{MaybeSendFuture, RequestContext, SubscriptionContext},
@@ -411,7 +411,6 @@ struct LogsArgs {
     min_level: Option<String>,
 }
 
-#[tool_router(router = core_router)]
 impl GpuiMcp {
     pub(crate) fn new(registry: BridgeRegistry, artifacts: ArtifactStore) -> Self {
         Self {
@@ -429,8 +428,7 @@ impl GpuiMcp {
     }
 
     fn production_router() -> ToolRouter<Self> {
-        let mut router = Self::core_router();
-        router.merge(annotations::router());
+        let mut router = annotations::router();
         router.merge(connection::router());
         router.merge(application_commands::router());
         router.merge(diagnostics::router());
@@ -849,14 +847,14 @@ impl CacheHints for ReadResourceResult {
 
 #[tool_handler(router = self.tool_router)]
 impl ServerHandler for GpuiMcp {
-    fn get_info(&self) -> ServerInfo {
+    fn get_info(&self) -> ServerConfig {
         let capabilities = ServerCapabilities::builder()
             .enable_tools()
             .enable_resources()
             .enable_resources_subscribe()
             .enable_tasks()
             .build();
-        ServerInfo::new(capabilities)
+        ServerConfig::new(capabilities)
             .with_server_info(Implementation::from_build_env())
             .with_instructions(
                 "Discover, inspect, and automate explicitly instrumented GPUI windows. Call list_apps first when more than one app may be running, then select_app with the desired target_id; a single live app is selected automatically. Selection persists for this MCP transport. Prefer semantic element tools over coordinates. Pointer actions use GPUI's native event pipeline; keyboard input uses GPUI directly. Screenshots and snapshots remain in memory, and all coordinates are logical pixels relative to the selected window. Video recording continuously captures raw native-window frames and encodes them directly into H.264/MP4 while recording; keep one MCP transport open for start_video_recording and stop_video_recording. Targets cannot be switched during recording. The optional pointer overlay reflects the same GPUI pointer state used for hover and clicks without reading or moving the global OS cursor. Artifact names are portable filenames inside the configured artifact directory; overwrite is opt-in. Annotate elements with annotate_elements (labels that follow the element; give them a ttl_ms or remove them when done). Apps with a chat box post messages for you: read them with read_messages or wait_for_messages, or subscribe to gpui://messages, and answer with send_message."
