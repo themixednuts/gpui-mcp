@@ -48,7 +48,8 @@ uses wgpu itself links one wgpu; see
 calling back; see
 [`vendor/gpui_macos/PATCHES.md`](vendor/gpui_macos/PATCHES.md). The
 `gpui_windows` patch lets a Windows app built from Linux or macOS draw: such a
-build can't run fxc, so the renderer compiles its shaders at startup; see
+build can't run fxc, so the renderer compiles its shaders at startup. It also
+keeps GPUI's composition target topmost, so an app can draw beneath GPUI; see
 [`vendor/gpui_windows/PATCHES.md`](vendor/gpui_windows/PATCHES.md).
 
 Install the bridge when you open a window:

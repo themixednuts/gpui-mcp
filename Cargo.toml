@@ -102,5 +102,6 @@ gpui_wgpu = { path = "vendor/gpui_wgpu" }
 # vendor/gpui_macos/PATCHES.md.
 gpui_macos = { path = "vendor/gpui_macos" }
 # GPUI's Windows platform, which can compile its shaders at startup when the
-# build can't run fxc; see vendor/gpui_windows/PATCHES.md.
+# build can't run fxc and keeps its composition target topmost; see
+# vendor/gpui_windows/PATCHES.md.
 gpui_windows = { path = "vendor/gpui_windows" }

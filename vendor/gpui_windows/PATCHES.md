@@ -2,7 +2,7 @@
 
 This directory is Zed's `gpui_windows` at commit
 `27bbbc1cc480a7500cec122f120e796d1fb8500c`, the same commit as
-[`../gpui/`](../gpui/PATCHES.md), with one change.
+[`../gpui/`](../gpui/PATCHES.md), with two changes.
 
 ## Shaders for Windows builds made on another OS
 
@@ -38,6 +38,33 @@ This copy decides from the target:
 Zed gates on it (live-object reports, the DXGI debug layer) are unchanged.
 Debug builds on Windows lose Zed's debug shader info and pick up edits to
 `shaders.hlsl` on rebuild rather than on restart.
+
+## GPUI's composition target is topmost again
+
+`DirectComposition::new` creates GPUI's target with
+`CreateTargetForHwnd(hwnd, true)`, as Zed did until
+zed-industries/zed@bc6fc11 (#66368, 2026-11-02) changed it to `false`.
+
+Windows composes a window bottom to top as the window's own content, the
+non-topmost composition target, child windows, then the topmost target, and
+allows one target of each kind per window
+([`CreateTargetForHwnd`](https://learn.microsoft.com/en-us/windows/win32/api/dcomp/nf-dcomp-idcompositiondevice-createtargetforhwnd)).
+Zed moved GPUI to the non-topmost target so child windows, such as a WebView2
+hosted with wry's `build_as_child`, show above GPUI's content instead of under
+it. Zed creates no child windows itself.
+
+A host that draws its own composition visual beneath GPUI's transparent
+window, such as a 3D viewport behind the UI, needs the non-topmost target for
+that visual. With Zed's change both ask for it, and the host's
+`CreateTargetForHwnd(hwnd, false)` fails with
+`DCOMPOSITION_ERROR_WINDOW_ALREADY_COMPOSED` (`0x88980800`). This copy keeps
+the arrangement GPUI had before that commit.
+
+The cost is Zed's bug again: a child window inside a GPUI window is covered by
+GPUI's content, including menus, popovers and tooltips. Setting
+`GPUI_DISABLE_DIRECT_COMPOSITION=1` still shows child windows, but gives up
+transparent, blurred and Mica backgrounds. Drop this change once GPUI lets an
+app choose which target it takes.
 
 As in `../gpui/`, `Cargo.toml` has Zed workspace inheritance unwound so the
 crate builds outside the Zed workspace. Drop this change once Zed's build
