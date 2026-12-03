@@ -3551,6 +3551,10 @@ fn draw_without_display_link(window_state: &Rc<Mutex<MacWindowState>>) {
         return;
     };
     log::warn!("the window's display link delivered no frame for a wake; drawing without it");
+    // Present inside a Core Animation transaction, as `displayLayer:` does,
+    // rather than leaving the drawable to the compositor's refresh timing,
+    // which the stalled link depends on too.
+    lock.renderer.set_presents_with_transaction(true);
     lock.stop_display_link();
     drop(lock);
     callback(RequestFrameOptions {
@@ -3561,6 +3565,7 @@ fn draw_without_display_link(window_state: &Rc<Mutex<MacWindowState>>) {
 
     let mut lock = window_state.lock();
     lock.request_frame_callback = Some(callback);
+    lock.renderer.set_presents_with_transaction(false);
     lock.start_display_link(window_state);
 }
 

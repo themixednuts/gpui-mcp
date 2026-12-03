@@ -24,11 +24,19 @@ cause.
 The frame waker now checks that the link answers. When GPUI wakes the link and
 no update arrives within 250 ms while GPUI still wants a frame, the window
 draws that frame the way `displayLayer:` and activation already do:
-detached from the link, from the layer's `nextDrawable`, then with a fresh
-link attached. `nextDrawable` waits up to a second for a drawable and returns
-none after that, so GPUI's frame runs either way, as it did with
-`CVDisplayLink` before that commit. The fallback logs a warning each time it
-runs.
+detached from the link, from the layer's `nextDrawable`, presented inside a
+Core Animation transaction, then with a fresh link attached. `nextDrawable`
+waits up to a second for a drawable and returns none after that, so GPUI's
+frame runs either way, as it did with `CVDisplayLink` before that commit. The
+fallback logs a warning each time it runs.
+
+The transaction matters. The first version of the fallback presented with
+`presentDrawable:` on the command buffer, which leaves the drawable to the
+compositor's own refresh timing, the timing the stalled link depends on. Both
+of Zed's synchronous draws present in a transaction instead. In a
+`region_capture` run on gpui-mcp#17 the fallback ran every half second for
+six seconds while the window's pixels never changed, so a focus ring GPUI
+had drawn never reached a screenshot.
 
 As in `../gpui/`, `Cargo.toml` has Zed workspace inheritance unwound and
 `[dev-dependencies]` dropped so the crate builds outside the Zed workspace.
