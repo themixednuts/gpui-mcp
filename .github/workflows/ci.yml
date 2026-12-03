@@ -43,7 +43,7 @@ jobs:
 
       - name: Install pinned Rust toolchain
         shell: bash
-        run: rustup toolchain install 1.96.0 --profile minimal --component clippy,rustfmt && rustup default 1.96.0
+        run: rustup toolchain install 1.98.1 --profile minimal --component clippy,rustfmt && rustup default 1.98.1
 
       - uses: Swatinem/rust-cache@42dc69e1aa15d09112580998cf2ef0119e2e91ae # v2
 
@@ -69,6 +69,15 @@ jobs:
 
       - name: Build integration test fixture
         run: cargo build -p gpui-mcp-demo --locked
+
+      # Native-capture tests can only report that pixels didn't change. A
+      # picture of the whole screen every two seconds shows what the window
+      # server was actually showing; it is uploaded only when the job fails.
+      - name: Record the macOS screen during the tests
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p visual-tests/artifacts/macos-screen
+          nohup bash -c 'for i in $(seq -w 1 300); do screencapture -x -t jpg visual-tests/artifacts/macos-screen/$i.jpg; sleep 2; done' >/dev/null 2>&1 &
 
       - name: Test workspace
         run: cargo test --workspace --features gpui-mcp/test-support,gpui-mcp-html/dev-watch,gpui-mcp-html/visual-parity --locked
@@ -144,7 +153,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install pinned Rust toolchain
-        run: rustup toolchain install 1.96.0 --profile minimal && rustup default 1.96.0
+        run: rustup toolchain install 1.98.1 --profile minimal && rustup default 1.98.1
 
       - uses: Swatinem/rust-cache@42dc69e1aa15d09112580998cf2ef0119e2e91ae # v2
         with:
@@ -195,7 +204,7 @@ jobs:
             mesa-vulkan-drivers
 
       - name: Install pinned Rust toolchain
-        run: rustup toolchain install 1.96.0 --profile minimal --component clippy && rustup default 1.96.0
+        run: rustup toolchain install 1.98.1 --profile minimal --component clippy && rustup default 1.98.1
 
       - uses: Swatinem/rust-cache@42dc69e1aa15d09112580998cf2ef0119e2e91ae # v2
         with:
@@ -336,7 +345,7 @@ jobs:
             mesa-vulkan-drivers
 
       - name: Install pinned Rust toolchain
-        run: rustup toolchain install 1.96.0 --profile minimal && rustup default 1.96.0
+        run: rustup toolchain install 1.98.1 --profile minimal && rustup default 1.98.1
 
       - uses: Swatinem/rust-cache@42dc69e1aa15d09112580998cf2ef0119e2e91ae # v2
 
