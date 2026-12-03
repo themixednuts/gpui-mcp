@@ -1027,7 +1027,7 @@ pub(crate) struct MacWindow(
     MainThreadMarker,
     /// The Metal link's frame waker, kept outside the lock so waking never
     /// waits on it. `None` when a `CVDisplayLink` paces frames.
-    Option<Rc<MetalFrames>>,
+    Option<Rc<dyn Fn()>>,
 );
 
 impl MacWindow {
@@ -1216,7 +1216,10 @@ impl MacWindow {
                 accesskit_adapter: None,
                 sheet_parent: None,
             }));
-            let mut window = Self(state, marker, metal_frames);
+            let frame_waker = metal_frames
+                .as_ref()
+                .map(|frames| metal_frame_waker(frames, &state));
+            let mut window = Self(state, marker, frame_waker);
 
             (*native_window)
                 .class()
@@ -2205,58 +2208,17 @@ impl PlatformWindow for MacWindow {
     }
 
     // GPUI calls this without waking the frame waker when a window only needs
-    // a present, so a paused Metal link must resume here too.
+    // a present, when it defers a throttled frame, and for follow-up frames,
+    // so a paused Metal link must resume here too, and a stalled one must be
+    // caught here too.
     fn schedule_frame(&self) {
-        if let Some(metal_frames) = &self.2 {
-            metal_frames.wake();
+        if let Some(wake) = &self.2 {
+            wake();
         }
     }
 
     fn frame_waker(&self) -> Option<Rc<dyn Fn()>> {
-        let metal_frames = Rc::downgrade(self.2.as_ref()?);
-        let window_state = Rc::downgrade(&self.0);
-        let (foreground_executor, background_executor) = {
-            let lock = self.0.lock();
-            (
-                lock.foreground_executor.clone(),
-                lock.background_executor.clone(),
-            )
-        };
-        Some(Rc::new(move || {
-            let Some(frames) = metal_frames.upgrade() else {
-                return;
-            };
-            frames.wake();
-            let Some(updates_at_wake) = frames.begin_stall_check() else {
-                return;
-            };
-            let metal_frames = metal_frames.clone();
-            let window_state = window_state.clone();
-            let background_executor = background_executor.clone();
-            foreground_executor
-                .spawn(async move {
-                    let mut updates_at_wake = updates_at_wake;
-                    loop {
-                        background_executor
-                            .timer(STALLED_DISPLAY_LINK_TIMEOUT)
-                            .await;
-                        let (Some(frames), Some(window_state)) =
-                            (metal_frames.upgrade(), window_state.upgrade())
-                        else {
-                            return;
-                        };
-                        match frames.check_stall(updates_at_wake) {
-                            StallCheck::Answered => return,
-                            StallCheck::Pending(updates) => updates_at_wake = updates,
-                            StallCheck::Stalled => {
-                                draw_without_display_link(&window_state);
-                                return;
-                            }
-                        }
-                    }
-                })
-                .detach();
-        }))
+        self.2.clone()
     }
 
     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {
@@ -3532,6 +3494,61 @@ extern "C" fn set_frame_size(this: &AnyObject, _: Sel, size: NSSize) {
 /// How long GPUI waits for its display link to answer a wake before drawing
 /// without it. Several refreshes at any display rate macOS supports.
 const STALLED_DISPLAY_LINK_TIMEOUT: Duration = Duration::from_millis(250);
+
+/// Wakes the window's Metal display link, and draws the frame without it if
+/// the link doesn't answer within [`STALLED_DISPLAY_LINK_TIMEOUT`].
+///
+/// Both of GPUI's ways to ask for a frame, the invalidator's frame waker and
+/// `schedule_frame`, go through this, so no request is left to a stalled link.
+fn metal_frame_waker(
+    frames: &Rc<MetalFrames>,
+    window_state: &Rc<Mutex<MacWindowState>>,
+) -> Rc<dyn Fn()> {
+    let metal_frames = Rc::downgrade(frames);
+    let (foreground_executor, background_executor) = {
+        let lock = window_state.lock();
+        (
+            lock.foreground_executor.clone(),
+            lock.background_executor.clone(),
+        )
+    };
+    let window_state = Rc::downgrade(window_state);
+    Rc::new(move || {
+        let Some(frames) = metal_frames.upgrade() else {
+            return;
+        };
+        frames.wake();
+        let Some(updates_at_wake) = frames.begin_stall_check() else {
+            return;
+        };
+        let metal_frames = metal_frames.clone();
+        let window_state = window_state.clone();
+        let background_executor = background_executor.clone();
+        foreground_executor
+            .spawn(async move {
+                let mut updates_at_wake = updates_at_wake;
+                loop {
+                    background_executor
+                        .timer(STALLED_DISPLAY_LINK_TIMEOUT)
+                        .await;
+                    let (Some(frames), Some(window_state)) =
+                        (metal_frames.upgrade(), window_state.upgrade())
+                    else {
+                        return;
+                    };
+                    match frames.check_stall(updates_at_wake) {
+                        StallCheck::Answered => return,
+                        StallCheck::Pending(updates) => updates_at_wake = updates,
+                        StallCheck::Stalled => {
+                            draw_without_display_link(&window_state);
+                            return;
+                        }
+                    }
+                }
+            })
+            .detach();
+    })
+}
 
 /// Draw the frame GPUI asked for after the window's display link failed to
 /// deliver an update for it, then attach a fresh link.

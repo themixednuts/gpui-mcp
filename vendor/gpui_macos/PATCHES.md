@@ -21,14 +21,22 @@ In one run the link stopped after its first three drawn frames. Keeping the
 link permanently unpaused did not help, so the link's idle pause is not the
 cause.
 
-The frame waker now checks that the link answers. When GPUI wakes the link and
-no update arrives within 250 ms while GPUI still wants a frame, the window
+The window now checks that the link answers each wake. When GPUI wakes the
+link and no update arrives within 250 ms while GPUI still wants a frame, the
+window
 draws that frame the way `displayLayer:` and activation already do:
 detached from the link, from the layer's `nextDrawable`, presented inside a
 Core Animation transaction, then with a fresh link attached. `nextDrawable`
 waits up to a second for a drawable and returns none after that, so GPUI's
 frame runs either way, as it did with `CVDisplayLink` before that commit. The
 fallback logs a warning each time it runs.
+
+The check runs on every way GPUI asks for a frame. Besides the invalidator's
+frame waker, GPUI calls `schedule_frame` when a drawn frame still needs a
+present, when it defers a throttled frame, and when a frame leaves demand for
+the next one. The first version of the fallback watched only the frame waker,
+so a request made through `schedule_frame` while the link was stalled waited
+for the next invalidation instead.
 
 The transaction matters. The first version of the fallback presented with
 `presentDrawable:` on the command buffer, which leaves the drawable to the
