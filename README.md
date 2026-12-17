@@ -1,7 +1,7 @@
 # gpui-mcp
 
 Give MCP agents eyes and hands inside a
-[GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui) app.
+[GPUI](https://github.com/zed-industries/gpui) app.
 
 Agents read the live UI as a semantic tree, then click, type, hover, drag,
 scroll and wait on real state. They can also take screenshots and diffs, record
@@ -24,33 +24,25 @@ Add the bridge and its GPUI build to your app:
 
 ```toml
 [dependencies]
-gpui = "=0.2.2"
-gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "27bbbc1cc480a7500cec122f120e796d1fb8500c", features = ["font-kit", "wayland", "x11"] }
+gpui = "=0.3.0"
+gpui_platform = { version = "=0.3.0", features = ["font-kit", "wayland", "x11"] }
 gpui-mcp = { git = "https://github.com/themixednuts/gpui-mcp", branch = "main" }
 
 [patch.crates-io]
 gpui = { git = "https://github.com/themixednuts/gpui-mcp", branch = "main" }
-
-[patch."https://github.com/zed-industries/zed"]
-gpui = { git = "https://github.com/themixednuts/gpui-mcp", branch = "main" }
-gpui_wgpu = { git = "https://github.com/themixednuts/gpui-mcp", branch = "main" }
-gpui_macos = { git = "https://github.com/themixednuts/gpui-mcp", branch = "main" }
-gpui_windows = { git = "https://github.com/themixednuts/gpui-mcp", branch = "main" }
+gpui_renderer_d3d11 = { git = "https://github.com/themixednuts/gpui-mcp", branch = "main" }
 ```
 
-Both `gpui` patches are required. They keep your app, `gpui_platform`, and the
-bridge on one GPUI build. They can go away once the additions in the
-[vendor patch inventory](vendor/gpui/PATCHES.md) land upstream. The
-`gpui_wgpu` patch puts GPUI's renderer on the wgpu 30 release, so an app that
-uses wgpu itself links one wgpu; see
-[`vendor/gpui_wgpu/PATCHES.md`](vendor/gpui_wgpu/PATCHES.md). The
-`gpui_macos` patch keeps a macOS window drawing when its display link stops
-calling back; see
-[`vendor/gpui_macos/PATCHES.md`](vendor/gpui_macos/PATCHES.md). The
-`gpui_windows` patch lets a Windows app built from Linux or macOS draw: such a
-build can't run fxc, so the renderer compiles its shaders at startup. It also
-keeps GPUI's composition target topmost, so an app can draw beneath GPUI; see
-[`vendor/gpui_windows/PATCHES.md`](vendor/gpui_windows/PATCHES.md).
+GPUI Kit 1.0 apps use the same two patches, with `gpui-kit = "=1.0.0"` in place
+of `gpui` and `gpui_platform`.
+
+The `gpui` patch is required. It keeps your app, `gpui_platform`, and the
+bridge on one GPUI build, and can go away once the additions in the
+[vendor patch inventory](vendor/PATCHES.md) land upstream. The
+`gpui_renderer_d3d11` patch keeps GPUI's Windows composition target topmost,
+so an app can draw its own visual beneath GPUI, and lets debug builds run
+without the DirectX debug layer installed; see
+[`vendor/README.md`](vendor/README.md#gpui_renderer_d3d11).
 
 Install the bridge when you open a window:
 
@@ -205,15 +197,33 @@ with `send_message`, then wait again."
 
 ## GPUI Kit, `gpui-pre` and `gpui-ce`
 
-Besides Zed's own GPUI, the bridge works with two GPUI releases on crates.io:
+Besides GPUI itself (`gpui` 0.3.0, which GPUI Kit 1.0 uses), the bridge works
+with two other GPUI releases on crates.io:
 
 | GPUI crate | Used by | Supported versions | Bridge feature |
 | --- | --- | --- | --- |
-| `gpui-pre` | GPUI Kit, `gpui-component` | 0.3.5, 0.3.6, 0.3.7, 0.3.8, 0.3.9 | `gpui-pre` |
+| `gpui-pre` | GPUI Kit before 1.0, `gpui-component` before 1.0 | 0.3.5, 0.3.6, 0.3.7, 0.3.8, 0.3.9 | `gpui-pre` |
 | `gpui-ce` | The community fork and apps built on it | 0.2.2 | `gpui-ce` |
 
 Each needs a small set of GPUI patches, which this repository provides. The
 recipes below pull in a patched copy from here.
+
+### GPUI Kit 1.0 (`gpui` 0.3.0)
+
+GPUI Kit 1.0 is built on `gpui` 0.3.0, so it uses the default `zed` backend:
+
+```toml
+[dependencies]
+gpui-kit = "=1.0.0"
+gpui-mcp = { git = "https://github.com/themixednuts/gpui-mcp", branch = "main" }
+
+[patch.crates-io]
+gpui = { git = "https://github.com/themixednuts/gpui-mcp", branch = "main" }
+gpui_renderer_d3d11 = { git = "https://github.com/themixednuts/gpui-mcp", branch = "main" }
+```
+
+Call `gpui_kit::init(cx)`, open the window with `gpui_kit::open_window`, and
+install the bridge as usual.
 
 ### GPUI Kit 0.8.0 (`gpui-pre` 0.3.9)
 
@@ -260,7 +270,7 @@ vendors. If your app is on an older supported version, or you carry GPUI
 patches of your own, keep your own patched copy instead:
 
 1. From a checkout of this repository, write a patched copy into your app.
-   Pass `--crate gpui-ce` for `gpui-ce`.
+   Pass `--crate gpui` for GPUI itself, or `--crate gpui-ce` for `gpui-ce`.
 
    ```console
    cargo xtask vendor --crate gpui-pre --version 0.3.5 --output /path/to/your-app/vendor/gpui-pre
@@ -292,9 +302,10 @@ patches are kept working.
 
 ### Things to know
 
-- Use one backend per app. Every `gpui-mcp` dependency in a GPUI Kit or
-  `gpui-ce` app needs `default-features = false`. Zed apps that turn off default
-  features must add `features = ["zed"]`.
+- Use one backend per app. Every `gpui-mcp` dependency in a `gpui-pre` (GPUI
+  Kit before 1.0) or `gpui-ce` app needs `default-features = false`. `gpui`
+  apps that turn off default features must add `features = ["zed"]`; the
+  feature keeps its name from when GPUI lived in the Zed repository.
 - Kit components that publish accessibility info work with all the tools.
   Custom-drawn components only show what they annotate.
 - In Kit 0.7.0, disabled controls report `enabled: true` and read-only inputs

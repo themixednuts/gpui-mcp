@@ -22,9 +22,9 @@ This shape supports both ways of adopting the system:
    `gpui-mcp-html` project-generation API. It produces the bundle and a working
    GPUI/MCP host without overwriting an existing path.
 
-The renderer runs on Zed's GPUI (the default `zed` feature) and on the
-`gpui-pre` release GPUI Kit uses (`default-features = false, features =
-["gpui-pre", "json", "ron"]`). Generated projects use the Zed backend.
+The renderer runs on GPUI 0.3.0 (the default `zed` feature) and on the
+`gpui-pre` release GPUI Kit used before 1.0 (`default-features = false,
+features = ["gpui-pre", "json", "ron"]`). Generated projects use GPUI 0.3.0.
 
 ## Why HTML, RON, and JSON each have a separate job
 

@@ -18,9 +18,12 @@ use serde_json::Value;
 
 #[derive(Clone, Copy, ValueEnum)]
 pub(crate) enum Backend {
-    /// GPUI Kit 0.8.0 on gpui-pre 0.3.9.
+    /// GPUI Kit 1.0.0 on GPUI 0.3.0.
     #[value(name = "gpui-kit")]
     GpuiKit,
+    /// GPUI Kit 0.8.0 on gpui-pre 0.3.9.
+    #[value(name = "gpui-kit-0.8")]
+    GpuiKitPre,
     /// gpui-ce 0.2.2 with `gpui_ce_platform`.
     #[value(name = "gpui-ce")]
     GpuiCe,
@@ -33,6 +36,10 @@ struct Recipe {
     feature: &'static str,
     /// The crates.io GPUI package the Git patch replaces, and its version.
     gpui: (&'static str, &'static str),
+    /// Other crates.io packages the app also patches from this repository.
+    patches: &'static [&'static str],
+    /// The oldest Rust the app's dependencies build with.
+    rust_version: &'static str,
     /// The path the app reaches GPUI's types through.
     types: &'static str,
     /// Every package that must link the one patched GPUI.
@@ -43,6 +50,7 @@ impl Backend {
     fn name(self) -> &'static str {
         match self {
             Self::GpuiKit => "gpui-kit",
+            Self::GpuiKitPre => "gpui-kit-0.8",
             Self::GpuiCe => "gpui-ce",
         }
     }
@@ -50,9 +58,26 @@ impl Backend {
     fn recipe(self) -> Recipe {
         match self {
             Self::GpuiKit => Recipe {
+                dependencies: "gpui-kit = \"=1.0.0\"",
+                feature: "zed",
+                gpui: ("gpui", "0.3.0"),
+                patches: &["gpui_renderer_d3d11"],
+                rust_version: "1.100",
+                types: "gpui_kit",
+                owners: &[
+                    "gpui-base",
+                    "gpui-component",
+                    "gpui-kit",
+                    "gpui-mcp",
+                    "gpui_platform",
+                ],
+            },
+            Self::GpuiKitPre => Recipe {
                 dependencies: "gpui-kit = \"=0.8.0\"",
                 feature: "gpui-pre",
                 gpui: ("gpui-pre", "0.3.9"),
+                patches: &[],
+                rust_version: "1.96",
                 types: "gpui_kit",
                 owners: &[
                     "gpui-base",
@@ -66,6 +91,8 @@ impl Backend {
                 dependencies: "gpui-ce = \"=0.2.2\"\ngpui_ce_platform = \"=0.1.0\"",
                 feature: "gpui-ce",
                 gpui: ("gpui-ce", "0.2.2"),
+                patches: &[],
+                rust_version: "1.96",
                 types: "gpui",
                 owners: &["gpui-mcp", "gpui_ce_platform"],
             },
@@ -116,7 +143,7 @@ pub(crate) fn run(args: &ConsumerArgs) -> Result<()> {
 name = "{name}-git-consumer"
 version = "0.0.0"
 edition = "2024"
-rust-version = "1.96"
+rust-version = "{rust_version}"
 
 [workspace]
 
@@ -125,11 +152,15 @@ rust-version = "1.96"
 gpui-mcp = {{ git = {repository}, rev = {rev}, default-features = false, features = ["{feature}"] }}
 
 [patch.crates-io]
-{gpui_package} = {{ git = {repository}, rev = {rev} }}
-"#,
+{patches}"#,
             name = args.backend.name(),
+            rust_version = recipe.rust_version,
             dependencies = recipe.dependencies,
             feature = recipe.feature,
+            patches = std::iter::once(gpui_package)
+                .chain(recipe.patches.iter().copied())
+                .map(|package| format!("{package} = {{ git = {repository}, rev = {rev} }}\n"))
+                .collect::<String>(),
         ),
     )?;
     fs::write(

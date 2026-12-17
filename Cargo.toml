@@ -10,17 +10,16 @@ members = [
     "examples/runtime-showcase",
     "xtask",
 ]
-exclude = ["vendor/gpui", "vendor/gpui_macos", "vendor/gpui_wgpu", "vendor/gpui_windows", "vendor/gpui-pre", "vendor/gpui-ce", "examples/gpui-kit"]
+exclude = ["vendor/gpui", "vendor/gpui_renderer_d3d11", "vendor/gpui-pre", "vendor/gpui-ce", "examples/gpui-kit"]
 default-members = ["crates/gpui-mcp-server"]
 resolver = "3"
 
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.96"
+rust-version = "1.100"
 license = "Apache-2.0"
 repository = "https://github.com/themixednuts/gpui-mcp"
-homepage = "https://github.com/themixednuts/gpui-mcp"
 
 [workspace.dependencies]
 anyhow = "1.0.100"
@@ -29,17 +28,14 @@ base64 = "0.22.1"
 bytes = "1.11.1"
 clap = { version = "4.6.1", features = ["derive"] }
 directories = "6.0.0"
-# Declared from the Zed git source rather than by path so a consuming workspace
-# can redirect it with `[patch."https://github.com/zed-industries/zed"]` to the
-# GPUI tree its own application links (a path dependency is not patchable). The
-# rev names the commit `vendor/gpui` was cut from; this workspace's own patch
-# below resolves it to that vendored tree, so the rev is never fetched here.
-gpui = { git = "https://github.com/zed-industries/zed", rev = "27bbbc1cc480a7500cec122f120e796d1fb8500c", version = "=0.2.2" }
 # Every version these accept has a patch series in vendor/patches/<crate>/.
 # `cargo xtask vendor` fails if a requirement and vendor/<crate>.json differ.
+# This workspace's crates.io patches below resolve each to its vendored copy;
+# an app redirects them the same way (see the README).
+gpui = { version = "=0.3.0" }
 gpui_pre = { package = "gpui-pre", version = ">=0.3.5, <=0.3.9" }
 gpui_ce = { package = "gpui-ce", version = "=0.2.2" }
-gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "27bbbc1cc480a7500cec122f120e796d1fb8500c", features = ["font-kit", "wayland", "x11"] }
+gpui_platform = { version = "=0.3.0", features = ["font-kit", "wayland", "x11"] }
 # GPUI Kit's base layer, for its motion runtime. 0.6.4 accepts gpui-pre ^0.3.5,
 # 0.7.0 pins 0.3.7, 0.7.1 pins 0.3.8 and 0.8.0 pins 0.3.9, so this range has a
 # release for every gpui-pre the bridge accepts; the motion API is the same
@@ -90,18 +86,8 @@ opt-level = 2
 
 [patch.crates-io]
 gpui = { path = "vendor/gpui" }
+# GPUI's Windows renderer, kept on the window's topmost composition target and
+# able to run without the DirectX debug layer; see vendor/README.md.
+gpui_renderer_d3d11 = { path = "vendor/gpui_renderer_d3d11" }
 gpui-pre = { path = "vendor/gpui-pre" }
 gpui-ce = { path = "vendor/gpui-ce" }
-
-[patch."https://github.com/zed-industries/zed"]
-gpui = { path = "vendor/gpui" }
-# GPUI's renderer on the wgpu 30 release rather than Zed's wgpu commit; see
-# vendor/gpui_wgpu/PATCHES.md.
-gpui_wgpu = { path = "vendor/gpui_wgpu" }
-# GPUI's macOS platform with its Metal display link kept running; see
-# vendor/gpui_macos/PATCHES.md.
-gpui_macos = { path = "vendor/gpui_macos" }
-# GPUI's Windows platform, which can compile its shaders at startup when the
-# build can't run fxc and keeps its composition target topmost; see
-# vendor/gpui_windows/PATCHES.md.
-gpui_windows = { path = "vendor/gpui_windows" }

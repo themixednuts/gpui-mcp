@@ -406,11 +406,13 @@ fn main() {
                 })
             },
         );
-        if let Err(error) = opened {
-            eprintln!("could not open demo window: {error}");
-            cx.quit();
-            return;
-        }
+        cx.spawn(async move |cx| {
+            if let Err(error) = opened.await {
+                eprintln!("could not open demo window: {error}");
+                cx.update(|cx| cx.quit());
+            }
+        })
+        .detach();
         cx.activate(true);
     });
 }

@@ -266,7 +266,6 @@ impl KeyBindingContextPredicate {
     }
 
     /// Eval a predicate against a set of contexts, arranged from lowest to highest.
-    #[allow(unused)]
     pub fn eval(&self, contexts: &[KeyContext]) -> bool {
         self.eval_inner(contexts, contexts)
     }
@@ -515,7 +514,6 @@ mod tests {
     use core::slice;
 
     use super::*;
-    use crate as gpui;
     use KeyBindingContextPredicate::*;
 
     #[test]
