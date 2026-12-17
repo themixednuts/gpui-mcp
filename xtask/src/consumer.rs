@@ -8,6 +8,7 @@
 //! requested commit.
 
 use std::collections::HashMap;
+use std::fmt::Write as _;
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
@@ -20,13 +21,13 @@ use serde_json::Value;
 pub(crate) enum Backend {
     /// GPUI Kit 1.0.0 on GPUI 0.3.0.
     #[value(name = "gpui-kit")]
-    GpuiKit,
+    Kit,
     /// GPUI Kit 0.8.0 on gpui-pre 0.3.9.
     #[value(name = "gpui-kit-0.8")]
-    GpuiKitPre,
+    KitPre,
     /// gpui-ce 0.2.2 with `gpui_ce_platform`.
     #[value(name = "gpui-ce")]
-    GpuiCe,
+    Ce,
 }
 
 struct Recipe {
@@ -49,15 +50,15 @@ struct Recipe {
 impl Backend {
     fn name(self) -> &'static str {
         match self {
-            Self::GpuiKit => "gpui-kit",
-            Self::GpuiKitPre => "gpui-kit-0.8",
-            Self::GpuiCe => "gpui-ce",
+            Self::Kit => "gpui-kit",
+            Self::KitPre => "gpui-kit-0.8",
+            Self::Ce => "gpui-ce",
         }
     }
 
     fn recipe(self) -> Recipe {
         match self {
-            Self::GpuiKit => Recipe {
+            Self::Kit => Recipe {
                 dependencies: "gpui-kit = \"=1.0.0\"",
                 feature: "zed",
                 gpui: ("gpui", "0.3.0"),
@@ -72,7 +73,7 @@ impl Backend {
                     "gpui_platform",
                 ],
             },
-            Self::GpuiKitPre => Recipe {
+            Self::KitPre => Recipe {
                 dependencies: "gpui-kit = \"=0.8.0\"",
                 feature: "gpui-pre",
                 gpui: ("gpui-pre", "0.3.9"),
@@ -87,7 +88,7 @@ impl Backend {
                     "gpui-pre-platform",
                 ],
             },
-            Self::GpuiCe => Recipe {
+            Self::Ce => Recipe {
                 dependencies: "gpui-ce = \"=0.2.2\"\ngpui_ce_platform = \"=0.1.0\"",
                 feature: "gpui-ce",
                 gpui: ("gpui-ce", "0.2.2"),
@@ -136,6 +137,10 @@ pub(crate) fn run(args: &ConsumerArgs) -> Result<()> {
         .tempdir()?;
     let root = consumer.path();
     fs::create_dir(root.join("src"))?;
+    let mut patches = String::new();
+    for package in std::iter::once(gpui_package).chain(recipe.patches.iter().copied()) {
+        writeln!(patches, "{package} = {{ git = {repository}, rev = {rev} }}")?;
+    }
     fs::write(
         root.join("Cargo.toml"),
         format!(
@@ -153,14 +158,12 @@ gpui-mcp = {{ git = {repository}, rev = {rev}, default-features = false, feature
 
 [patch.crates-io]
 {patches}"#,
-            name = args.backend.name(),
+            // Package names allow no dots, as in `gpui-kit-0.8`.
+            name = args.backend.name().replace('.', "-"),
             rust_version = recipe.rust_version,
             dependencies = recipe.dependencies,
             feature = recipe.feature,
-            patches = std::iter::once(gpui_package)
-                .chain(recipe.patches.iter().copied())
-                .map(|package| format!("{package} = {{ git = {repository}, rev = {rev} }}\n"))
-                .collect::<String>(),
+            patches = patches,
         ),
     )?;
     fs::write(
