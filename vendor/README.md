@@ -10,7 +10,7 @@ GPUI ships an equivalent.
 | `gpui_wgpu/` | GPUI's wgpu renderer from the same Zed commit, built against the wgpu 30 release | The `zed` backend on Linux, FreeBSD and the web |
 | `gpui_macos/` | GPUI's macOS platform from the same Zed commit, drawing without its Metal display link when the link stops answering | The `zed` backend on macOS |
 | `gpui_windows/` | GPUI's Windows platform from the same Zed commit, compiling its shaders at startup when the build can't run fxc and keeping its composition target topmost | The `zed` backend on Windows |
-| `gpui-pre/` | The crates.io `gpui-pre` 0.3.7 release (Zed commit `1a28cff4b409169bac058bca40dfbfeb7621d19b`), as used by GPUI Kit 0.7.0 | The `gpui-pre` backend |
+| `gpui-pre/` | The crates.io `gpui-pre` 0.3.9 release (Zed commit `93d745668805029476e6d7fbb19652116fed51de`), as used by GPUI Kit 0.8.0 | The `gpui-pre` backend |
 | `gpui-ce/` | The crates.io `gpui-ce` 0.2.2 release, the community fork of GPUI | The `gpui-ce` backend |
 | `patches/<crate>/<version>/` | The patches for each supported `gpui-pre` and `gpui-ce` version | `gpui-pre/`, `gpui-ce/` and downstream apps |
 
@@ -67,7 +67,7 @@ source files use LF line endings, and the published `Cargo.lock` is removed.
 
 | Crate | Versions | Vendored here |
 | --- | --- | --- |
-| `gpui-pre` | 0.3.5, 0.3.6, 0.3.7 | 0.3.7 |
+| `gpui-pre` | 0.3.5, 0.3.6, 0.3.7, 0.3.8, 0.3.9 | 0.3.9 |
 | `gpui-ce` | 0.2.2 | 0.2.2 |
 
 Each version has its own folder in `patches/<crate>/<version>/` with three
@@ -131,9 +131,9 @@ workspace `Cargo.toml` doesn't match its `.json` file.
 - Both vendored copies match the published crate plus their patches.
 - The bridge builds, passes its tests and passes Clippy on every OS against
   both vendored copies.
-- On Linux it does the same against patched `gpui-pre` 0.3.5 and 0.3.6,
-  against `gpui-pre` 0.3.7 and `gpui-ce` 0.2.2 without the font patch, and
-  against `gpui-pre` 0.3.7 without the grid patch.
+- On Linux it does the same against patched `gpui-pre` 0.3.5 to 0.3.8,
+  against `gpui-pre` 0.3.9 and `gpui-ce` 0.2.2 without the font patch, and
+  against `gpui-pre` 0.3.9 without the grid patch.
 - `gpui-mcp-html` builds, passes its tests and passes Clippy against the
   vendored `gpui-pre` as well as the Zed tree.
 - The Kit demo builds and passes its tests.
