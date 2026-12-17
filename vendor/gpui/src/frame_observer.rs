@@ -8,7 +8,7 @@
 
 use crate::{App, Bounds, EntityId, GlobalElementId, Pixels, Window};
 use accesskit::{Node, NodeId, Role, TreeUpdate};
-use collections::{FxHashMap, FxHashSet};
+use gpui_util::collections::{FxHashMap, FxHashSet};
 use std::{
     collections::BTreeMap,
     fmt::Write as _,
@@ -554,8 +554,7 @@ impl FrameBuilder {
     /// Text inside a redacted element must not contribute to any ancestor.
     pub(crate) fn text_is_redacted(&self) -> bool {
         self.parents.iter().any(|parent| {
-            Self::parent_index(&self.nodes, parent)
-                .is_some_and(|index| self.nodes[index].redacted)
+            Self::parent_index(&self.nodes, parent).is_some_and(|index| self.nodes[index].redacted)
         })
     }
 
@@ -636,7 +635,8 @@ impl FrameBuilder {
         let text_is_redacted = self.text_is_redacted();
         for (_, path, before) in &start.open {
             if !text_is_redacted
-                && let Some((_, _, after)) = end.open.iter().find(|(_, candidate, _)| candidate == path)
+                && let Some((_, _, after)) =
+                    end.open.iter().find(|(_, candidate, _)| candidate == path)
                 && let Some(delta) = after.strip_prefix(before.as_str())
                 && !delta.is_empty()
                 && let Some(index) = self

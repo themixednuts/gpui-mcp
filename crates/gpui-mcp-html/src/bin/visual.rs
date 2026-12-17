@@ -9,8 +9,9 @@ use anyhow::{Context as _, Result, ensure};
 use clap::{Parser, Subcommand, ValueEnum};
 use gpui::{
     App, AppContext as _, AsyncWindowContext, Bounds, Context, IntoElement, Modifiers, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput, Render, Window,
-    WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowOptions, point, px, size,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput, Render, Task, Window,
+    WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowHandle, WindowOptions,
+    point, px, size,
 };
 use gpui_mcp::{Automation, NativeWindowId, ProcessId};
 use gpui_mcp_capture::CaptureFailure;
@@ -190,7 +191,7 @@ fn run_fixture(fixture: FixtureName, state: FixtureState) -> Result<()> {
                 window_decorations: Some(WindowDecorations::Client),
                 ..WindowOptions::default()
             },
-            |window, cx| {
+            move |window, cx| {
                 window.set_window_title(WINDOW_TITLE);
                 let Some(native_window_id) = gpui_mcp::native_window_id(window) else {
                     print_error("the active platform does not expose a native window identifier");
@@ -249,13 +250,7 @@ fn run_fixture(fixture: FixtureName, state: FixtureState) -> Result<()> {
                 cx.new(|_| FixtureView { live })
             },
         );
-        if let Err(error) = opened {
-            print_error(format_args!(
-                "could not open visual parity fixture: {error:#}"
-            ));
-            cx.quit();
-            return;
-        }
+        quit_unless_opened(opened, cx);
         cx.activate(true);
     });
     Ok(())
@@ -376,6 +371,20 @@ async fn wait_for_completed_frame(
 fn print_ready(window_id: u32) {
     println!("READY {} {window_id}", std::process::id());
     let _ = std::io::stdout().flush();
+}
+
+/// Quit if the fixture's window fails to open. GPUI opens windows
+/// asynchronously, so the failure arrives after `open_window` returns.
+fn quit_unless_opened(opened: Task<Result<WindowHandle<FixtureView>>>, cx: &mut App) {
+    cx.spawn(async move |cx| {
+        if let Err(error) = opened.await {
+            print_error(format_args!(
+                "could not open visual parity fixture: {error:#}"
+            ));
+            cx.update(|cx| cx.quit());
+        }
+    })
+    .detach();
 }
 
 fn print_error(error: impl std::fmt::Display) {

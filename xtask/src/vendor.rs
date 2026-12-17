@@ -11,12 +11,21 @@ use sha2::{Digest as _, Sha256};
 
 use crate::patch::{self, Files};
 
-/// The patches in each version's series, applied in this order.
-const SERIES: [Patch; 3] = [Patch::Automation, Patch::FontFallback, Patch::Grid];
+/// The series every GPUI crate carries, applied in this order.
+const GPUI_SERIES: &[Patch] = &[Patch::Automation, Patch::FontFallback, Patch::Grid];
+
+/// The series GPUI's Direct3D 11 renderer carries, applied in this order.
+const D3D11_SERIES: &[Patch] = &[Patch::TopmostComposition, Patch::OptionalDebugLayer];
 
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub(crate) enum Crate {
-    /// The release GPUI Kit and gpui-component use.
+    /// GPUI as Zed publishes it, which GPUI Kit 1.0 and later use.
+    #[value(name = "gpui")]
+    Gpui,
+    /// GPUI's Direct3D 11 renderer for Windows, published beside `gpui`.
+    #[value(name = "gpui_renderer_d3d11")]
+    GpuiRendererD3d11,
+    /// The release GPUI Kit before 1.0 and gpui-component use.
     #[value(name = "gpui-pre")]
     GpuiPre,
     /// The community fork of GPUI.
@@ -27,16 +36,29 @@ pub(crate) enum Crate {
 impl Crate {
     fn name(self) -> &'static str {
         match self {
+            Self::Gpui => "gpui",
+            Self::GpuiRendererD3d11 => "gpui_renderer_d3d11",
             Self::GpuiPre => "gpui-pre",
             Self::GpuiCe => "gpui-ce",
         }
     }
 
-    /// The crate's key in the workspace's `[workspace.dependencies]`.
-    fn dependency_key(self) -> &'static str {
+    /// The crate's key in the workspace's `[workspace.dependencies]`, if the
+    /// workspace depends on it directly rather than through another crate.
+    fn dependency_key(self) -> Option<&'static str> {
         match self {
-            Self::GpuiPre => "gpui_pre",
-            Self::GpuiCe => "gpui_ce",
+            Self::Gpui => Some("gpui"),
+            Self::GpuiRendererD3d11 => None,
+            Self::GpuiPre => Some("gpui_pre"),
+            Self::GpuiCe => Some("gpui_ce"),
+        }
+    }
+
+    /// The patches in each version's series, applied in this order.
+    fn series(self) -> &'static [Patch] {
+        match self {
+            Self::Gpui | Self::GpuiPre | Self::GpuiCe => GPUI_SERIES,
+            Self::GpuiRendererD3d11 => D3D11_SERIES,
         }
     }
 }
@@ -50,6 +72,12 @@ pub(crate) enum Patch {
     /// CSS grid track lists, which gpui-mcp-html renders `grid-template-*` with.
     /// Consumers that don't use gpui-mcp-html may skip it.
     Grid,
+    /// Keeps GPUI on the window's topmost composition target, so a host
+    /// can draw its own visual beneath it.
+    TopmostComposition,
+    /// Retries Direct3D device creation without the debug layer when the
+    /// debug layer isn't installed.
+    OptionalDebugLayer,
 }
 
 impl Patch {
@@ -58,6 +86,8 @@ impl Patch {
             Self::Automation => "automation",
             Self::FontFallback => "font-fallback",
             Self::Grid => "grid",
+            Self::TopmostComposition => "topmost-composition",
+            Self::OptionalDebugLayer => "optional-debug-layer",
         }
     }
 }
@@ -73,7 +103,8 @@ pub(crate) struct VendorArgs {
     /// Write the patched crate here instead of vendor/<crate>.
     #[arg(long)]
     output: Option<PathBuf>,
-    /// Leave out an optional patch: font-fallback or grid.
+    /// Leave out an optional patch: font-fallback or grid for the GPUI crates,
+    /// topmost-composition or optional-debug-layer for `gpui_renderer_d3d11`.
     #[arg(long, value_enum)]
     without: Vec<Patch>,
     /// Verify vendor/<crate> instead of writing anything.
@@ -83,8 +114,12 @@ pub(crate) struct VendorArgs {
 
 pub(crate) fn run(root: &Path, args: &VendorArgs) -> Result<()> {
     let name = args.krate.name();
+    let series = args.krate.series();
     if args.without.contains(&Patch::Automation) {
         bail!("the automation patch is what the bridge needs and can't be left out");
+    }
+    if let Some(patch) = args.without.iter().find(|patch| !series.contains(patch)) {
+        bail!("{name} has no {} patch", patch.name());
     }
     let vendor = root.join("vendor").join(name);
     let patches = root.join("vendor/patches").join(name);
@@ -100,7 +135,7 @@ pub(crate) fn run(root: &Path, args: &VendorArgs) -> Result<()> {
         .context("missing `versions`")?;
     check_requirement(root, args.krate, supported.keys().map(String::as_str))?;
     for version in supported.keys() {
-        for patch in SERIES {
+        for patch in series {
             let path = patches
                 .join(version)
                 .join(format!("{}.patch", patch.name()));
@@ -136,8 +171,9 @@ pub(crate) fn run(root: &Path, args: &VendorArgs) -> Result<()> {
         );
     }
 
-    let applied: Vec<_> = SERIES
-        .into_iter()
+    let applied: Vec<_> = series
+        .iter()
+        .copied()
         .filter(|patch| !args.without.contains(patch))
         .collect();
     let files = patched_release(name, version, release, &patches.join(version), &applied)?;
@@ -182,7 +218,7 @@ fn patched_release(
         bail!("{name} archive checksum mismatch");
     }
     let mut files = extract(&archive, &format!("{name}-{version}"))?;
-    // gpui-pre records the Zed commit it was cut from; gpui-ce does not.
+    // gpui-pre records the Zed commit it was cut from; the others do not.
     if let Some(zed_rev) = release.get("zed_rev").and_then(serde_json::Value::as_str) {
         let manifest: toml::Value = toml::from_str(std::str::from_utf8(
             files
@@ -227,7 +263,9 @@ fn check_requirement<'a>(
     krate: Crate,
     versions: impl Iterator<Item = &'a str>,
 ) -> Result<()> {
-    let key = krate.dependency_key();
+    let Some(key) = krate.dependency_key() else {
+        return Ok(());
+    };
     let workspace: toml::Value = toml::from_str(&fs::read_to_string(root.join("Cargo.toml"))?)?;
     let requirement = workspace["workspace"]["dependencies"][key]["version"]
         .as_str()

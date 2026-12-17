@@ -8,8 +8,8 @@ use crate::{
 };
 
 const GPUI_MCP_REPOSITORY: &str = "https://github.com/themixednuts/gpui-mcp";
-const ZED_REPOSITORY: &str = "https://github.com/zed-industries/zed";
-const ZED_REVISION: &str = "82878540b5410b288a2c92cb9ee5675533e4d807";
+/// The GPUI release the vendored patch series applies to.
+const GPUI_VERSION: &str = "0.3.0";
 
 /// Inputs for a new standalone GPUI HTML project.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -262,29 +262,25 @@ fn cargo_manifest(name: &str, dependencies: &ManifestDependencies<'_>) -> String
                 |revision| format!("rev = \"{revision}\""),
             );
             format!(
-                r#"gpui = "=0.2.2"
-gpui_platform = {{ git = "{ZED_REPOSITORY}", rev = "{ZED_REVISION}", features = ["font-kit", "wayland", "x11"] }}
+                r#"gpui = "={GPUI_VERSION}"
+gpui_platform = {{ version = "={GPUI_VERSION}", features = ["font-kit", "wayland", "x11"] }}
 gpui-mcp = {{ git = "{GPUI_MCP_REPOSITORY}", {selector} }}
 gpui-mcp-html = {{ git = "{GPUI_MCP_REPOSITORY}", {selector}, features = ["dev-watch"] }}
 
 [patch.crates-io]
 gpui = {{ git = "{GPUI_MCP_REPOSITORY}", {selector} }}
-
-[patch."{ZED_REPOSITORY}"]
-gpui = {{ git = "{GPUI_MCP_REPOSITORY}", {selector} }}"#
+gpui_renderer_d3d11 = {{ git = "{GPUI_MCP_REPOSITORY}", {selector} }}"#
             )
         }
         ManifestDependencies::LocalWorkspace(root) => format!(
-            r#"gpui = "=0.2.2"
-gpui_platform = {{ git = "{ZED_REPOSITORY}", rev = "{ZED_REVISION}", features = ["font-kit", "wayland", "x11"] }}
+            r#"gpui = "={GPUI_VERSION}"
+gpui_platform = {{ version = "={GPUI_VERSION}", features = ["font-kit", "wayland", "x11"] }}
 gpui-mcp = {{ path = "{root}/crates/gpui-mcp" }}
 gpui-mcp-html = {{ path = "{root}/crates/gpui-mcp-html", features = ["dev-watch"] }}
 
 [patch.crates-io]
 gpui = {{ path = "{root}/vendor/gpui" }}
-
-[patch."{ZED_REPOSITORY}"]
-gpui = {{ path = "{root}/vendor/gpui" }}"#
+gpui_renderer_d3d11 = {{ path = "{root}/vendor/gpui_renderer_d3d11" }}"#
         ),
     };
     format!(
@@ -423,11 +419,13 @@ fn main() {{
                 view
             }},
         );
-        if let Err(error) = opened {{
-            eprintln!("could not open application window: {{error}}");
-            cx.quit();
-            return;
-        }}
+        cx.spawn(async move |cx| {{
+            if let Err(error) = opened.await {{
+                eprintln!("could not open application window: {{error}}");
+                cx.update(|cx| cx.quit());
+            }}
+        }})
+        .detach();
         cx.activate(true);
     }});
 }}
@@ -649,11 +647,11 @@ mod tests {
         let manifest = std::fs::read_to_string(destination.join("Cargo.toml"))?;
         assert!(manifest.contains("[workspace]"));
         assert!(manifest.contains("features = [\"dev-watch\"]"));
-        assert!(manifest.contains("gpui = \"=0.2.2\""));
+        assert!(manifest.contains("gpui = \"=0.3.0\""));
         assert!(manifest.contains("https://github.com/themixednuts/gpui-mcp"));
-        assert!(manifest.contains("https://github.com/zed-industries/zed"));
         assert!(manifest.contains("[patch.crates-io]"));
-        assert!(manifest.contains("[patch.\"https://github.com/zed-industries/zed\"]"));
+        assert!(manifest.contains("gpui_renderer_d3d11 = "));
+        assert!(!manifest.contains("https://github.com/zed-industries/zed"));
         assert!(!manifest.contains("path ="));
         let main = std::fs::read_to_string(destination.join("src/main.rs"))?;
         assert!(main.contains("ProjectWatcher"));
@@ -694,7 +692,7 @@ mod tests {
         generate(&ProjectSpec::new("offline-app", &destination).workspace(workspace))?;
 
         let manifest = std::fs::read_to_string(destination.join("Cargo.toml"))?;
-        assert!(manifest.contains("gpui = \"=0.2.2\""));
+        assert!(manifest.contains("gpui = \"=0.3.0\""));
         assert!(manifest.contains("path ="));
         assert!(manifest.contains("vendor/gpui"));
         assert!(!manifest.contains("git = \"https://github.com/themixednuts/gpui-mcp\""));

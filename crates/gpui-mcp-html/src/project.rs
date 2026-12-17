@@ -508,7 +508,7 @@ mod tests {
         let compiled = snapshot.compile()?;
 
         assert!(snapshot.html().contains("Save"));
-        assert!(compiled.diagnostics().is_empty());
+        assert_eq!(compiled.diagnostics(), []);
         Ok(())
     }
 
@@ -533,6 +533,10 @@ mod tests {
     fn reading_the_bundle_queues_no_change() -> Result<(), Box<dyn std::error::Error>> {
         let (_root, paths) = fixture()?;
         let watcher = ProjectWatcher::new(paths.clone())?;
+        // macOS FSEvents can deliver the fixture's own writes, made just
+        // before the stream started, after it starts; drain those first.
+        std::thread::sleep(Duration::from_millis(500));
+        watcher.poll()?;
         ProjectSnapshot::load(&paths)?;
         std::thread::sleep(Duration::from_millis(200));
 

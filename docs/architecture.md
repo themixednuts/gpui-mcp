@@ -67,8 +67,10 @@ one owner; the others call it rather than re-implementing it.
    `LiveHtml` either, and both report the same diagnostic.
 2. **One motion runtime.** Transitions, animations and view transitions run
    on `gpui_base::motion` in both back ends; it is the default wherever GPUI
-   Kit is. On the Zed GPUI backend, which GPUI Kit does not support,
-   `LiveHtml` applies end states without animating.
+   Kit is. On the `gpui` 0.3.0 backend (the `zed` feature) `LiveHtml`
+   applies end states without animating. GPUI Kit 1.0 moved to `gpui` 0.3.0,
+   so its `gpui-base` 1.0 could drive motion there too; that is not wired up
+   yet.
 3. **GPUI-expressible only.** The lowering covers what GPUI can draw: no
    general transforms beyond translation, no gradients or filters until GPUI
    has them. Unsupported CSS is a diagnostic, never a silent approximation.

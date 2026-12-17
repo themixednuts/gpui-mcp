@@ -43,7 +43,7 @@ jobs:
 
       - name: Install pinned Rust toolchain
         shell: bash
-        run: rustup toolchain install 1.98.1 --profile minimal --component clippy,rustfmt && rustup default 1.98.1
+        run: rustup toolchain install 1.100.0 --profile minimal --component clippy,rustfmt && rustup default 1.100.0
 
       - uses: Swatinem/rust-cache@42dc69e1aa15d09112580998cf2ef0119e2e91ae # v2
 
@@ -153,12 +153,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install pinned Rust toolchain
-        run: rustup toolchain install 1.98.1 --profile minimal && rustup default 1.98.1
+        run: rustup toolchain install 1.100.0 --profile minimal && rustup default 1.100.0
 
       - uses: Swatinem/rust-cache@42dc69e1aa15d09112580998cf2ef0119e2e91ae # v2
         with:
           key: xtask
 
+      - run: cargo xtask vendor --crate gpui --check
+      - run: cargo xtask vendor --crate gpui_renderer_d3d11 --check
       - run: cargo xtask vendor --crate gpui-pre --check
       - run: cargo xtask vendor --crate gpui-ce --check
 
@@ -167,13 +169,23 @@ jobs:
     # applies each other supported release's patch series to its crates.io
     # archive and builds and tests the bridge against the result, so a patch
     # that stops applying or compiling fails here rather than downstream.
-    # The bridge feature for each crate has the crate's name.
+    # The bridge feature for each crate has the crate's name, except for
+    # `gpui`, whose feature is `zed`.
     name: ${{ matrix.crate }} ${{ matrix.version }}${{ matrix.without && format(' without {0}', matrix.without) || '' }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
         include:
+          # The optional patches must stay independent of the automation patch.
+          - crate: gpui
+            version: 0.3.0
+            feature: zed
+            without: font-fallback
+          - crate: gpui
+            version: 0.3.0
+            feature: zed
+            without: grid
           - crate: gpui-pre
             version: 0.3.5
           - crate: gpui-pre
@@ -182,7 +194,6 @@ jobs:
             version: 0.3.7
           - crate: gpui-pre
             version: 0.3.8
-          # The optional patches must stay independent of the automation patch.
           - crate: gpui-pre
             version: 0.3.9
             without: font-fallback
@@ -208,7 +219,7 @@ jobs:
             mesa-vulkan-drivers
 
       - name: Install pinned Rust toolchain
-        run: rustup toolchain install 1.98.1 --profile minimal --component clippy && rustup default 1.98.1
+        run: rustup toolchain install 1.100.0 --profile minimal --component clippy && rustup default 1.100.0
 
       - uses: Swatinem/rust-cache@42dc69e1aa15d09112580998cf2ef0119e2e91ae # v2
         with:
@@ -248,26 +259,29 @@ jobs:
       - name: Test bridge
         env:
           CRATE: ${{ matrix.crate }}
+          FEATURE: ${{ matrix.feature || matrix.crate }}
         run: >-
           cargo test -p gpui-mcp --no-default-features
-          --features "$CRATE,test-support,${CRATE//-/_}/test-support"
+          --features "$FEATURE,test-support,${CRATE//-/_}/test-support"
           --config "patch.crates-io.$CRATE.path='$RUNNER_TEMP/$CRATE'"
 
       - name: Check that the bridge resolved the patched release
         env:
           CRATE: ${{ matrix.crate }}
+          FEATURE: ${{ matrix.feature || matrix.crate }}
           VERSION: ${{ matrix.version }}
         run: >-
-          cargo tree -p gpui-mcp --no-default-features --features "$CRATE"
+          cargo tree -p gpui-mcp --no-default-features --features "$FEATURE"
           --config "patch.crates-io.$CRATE.path='$RUNNER_TEMP/$CRATE'"
           --depth 1 --prefix none | grep -Fx "$CRATE v$VERSION ($RUNNER_TEMP/$CRATE)"
 
       - name: Clippy
         env:
           CRATE: ${{ matrix.crate }}
+          FEATURE: ${{ matrix.feature || matrix.crate }}
         run: >-
           cargo clippy -p gpui-mcp --all-targets --no-default-features
-          --features "$CRATE,test-support,${CRATE//-/_}/test-support"
+          --features "$FEATURE,test-support,${CRATE//-/_}/test-support"
           --config "patch.crates-io.$CRATE.path='$RUNNER_TEMP/$CRATE'" -- -D warnings
 
       # The HTML runtime and view transitions support the same releases, with
@@ -289,7 +303,10 @@ jobs:
 
   msrv:
     # gpui-mcp and gpui-mcp-protocol declare an older rust-version than the
-    # workspace toolchain, because apps link them.
+    # workspace toolchain, because apps link them. That holds for the gpui-pre
+    # and gpui-ce backends. GPUI 0.3.0 itself needs a newer Rust (its macros
+    # call `str::trim_prefix`), so the `zed` backend builds with the workspace
+    # toolchain, which matches the one GPUI pins.
     name: Bridge on Rust 1.95
     runs-on: ubuntu-24.04
     steps:
@@ -314,9 +331,6 @@ jobs:
       - uses: Swatinem/rust-cache@42dc69e1aa15d09112580998cf2ef0119e2e91ae # v2
         with:
           key: msrv
-
-      - name: Check the Zed backend
-        run: cargo +1.95.0 check -p gpui-mcp --locked
 
       - name: Test the gpui-pre backend
         run: >-
@@ -351,7 +365,7 @@ jobs:
             mesa-vulkan-drivers
 
       - name: Install pinned Rust toolchain
-        run: rustup toolchain install 1.98.1 --profile minimal && rustup default 1.98.1
+        run: rustup toolchain install 1.100.0 --profile minimal && rustup default 1.100.0
 
       - uses: Swatinem/rust-cache@42dc69e1aa15d09112580998cf2ef0119e2e91ae # v2
 
@@ -373,6 +387,14 @@ jobs:
           REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
         run: >-
           cargo xtask check-consumer --backend gpui-kit
+          --repository "$REPOSITORY_URL" --rev "$REV"
+          --target-dir "$GITHUB_WORKSPACE/target"
+
+      - name: Check external GPUI Kit 0.8 consumer
+        env:
+          REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: >-
+          cargo xtask check-consumer --backend gpui-kit-0.8
           --repository "$REPOSITORY_URL" --rev "$REV"
           --target-dir "$GITHUB_WORKSPACE/target"
 

@@ -6,47 +6,93 @@ GPUI ships an equivalent.
 
 | Directory | What it is | Used by |
 | --- | --- | --- |
-| `gpui/` | GPUI 0.2.2 from Zed commit `27bbbc1cc480a7500cec122f120e796d1fb8500c` | The `zed` backend |
-| `gpui_wgpu/` | GPUI's wgpu renderer from the same Zed commit, built against the wgpu 30 release | The `zed` backend on Linux, FreeBSD and the web |
-| `gpui_macos/` | GPUI's macOS platform from the same Zed commit, drawing without its Metal display link when the link stops answering | The `zed` backend on macOS |
-| `gpui_windows/` | GPUI's Windows platform from the same Zed commit, compiling its shaders at startup when the build can't run fxc and keeping its composition target topmost | The `zed` backend on Windows |
+| `gpui/` | The crates.io `gpui` 0.3.0 release from [zed-industries/gpui](https://github.com/zed-industries/gpui), as used by GPUI Kit 1.0 | The `zed` backend |
+| `gpui_renderer_d3d11/` | The crates.io `gpui_renderer_d3d11` 0.3.0 release, GPUI's Windows renderer | The `zed` backend on Windows |
 | `gpui-pre/` | The crates.io `gpui-pre` 0.3.9 release (Zed commit `93d745668805029476e6d7fbb19652116fed51de`), as used by GPUI Kit 0.8.0 | The `gpui-pre` backend |
 | `gpui-ce/` | The crates.io `gpui-ce` 0.2.2 release, the community fork of GPUI | The `gpui-ce` backend |
-| `patches/<crate>/<version>/` | The patches for each supported `gpui-pre` and `gpui-ce` version | `gpui-pre/`, `gpui-ce/` and downstream apps |
+| `patches/<crate>/<version>/` | The patches for each supported version | The copies above and downstream apps |
 
-Each copy keeps its Apache-2.0 license in `LICENSE-APACHE`.
+Each copy is the published crate with its patches applied, LF line endings in
+its Rust sources, and no `Cargo.lock`. `cargo xtask vendor` writes and checks
+all four the same way (see [Commands](#commands)). Each keeps its Apache-2.0
+license in `LICENSE-APACHE`.
 
 ## `gpui/`
 
-The changes are listed in [`gpui/PATCHES.md`](gpui/PATCHES.md). They were
-rebased onto Zed `main` on 2026-11-12 and were still unmerged upstream that
-day. The Zed crates the `zed` backend builds against (`gpui_platform` and the
-rest) come from the same commit.
+[`PATCHES.md`](PATCHES.md) lists the changes. The series is the same as for
+`gpui-pre` and `gpui-ce`: `automation.patch`, `font-fallback.patch` and
+`grid.patch` (see [Supported versions](#supported-versions)).
 
-## `gpui_wgpu/`
+GPUI moved out of the Zed repository on 2026-12-09, and 0.3.0 was the first
+release from its own repository. Its platform crates were split and renamed at
+the same time (`gpui_macos` into `gpui_platform_macos` and
+`gpui_platform_apple`, `gpui_windows` into `gpui_platform_windows` and
+`gpui_renderer_d3d11`, `gpui_wgpu` into `gpui_renderer_wgpu`), and all of them
+are published to crates.io, so the `zed` backend no longer needs a Git
+dependency.
 
-Zed's renderer takes wgpu from a gfx-rs commit after 30.0.1, so an app on the
-wgpu 30 release would link two wgpus. This copy builds against the release;
-[`gpui_wgpu/PATCHES.md`](gpui_wgpu/PATCHES.md) lists the two API differences
-and the two wgpu fixes it goes without.
+## `gpui_renderer_d3d11/`
 
-## `gpui_macos/`
+Two patches, both small:
 
-Zed draws a macOS window only when its `CAMetalDisplayLink` calls back. On
-GitHub's macOS runners the link sometimes stopped calling back, so the window
-stopped drawing. When a wake goes unanswered, this copy draws the frame
-without the link and attaches a new one;
-[`gpui_macos/PATCHES.md`](gpui_macos/PATCHES.md) has the evidence.
+1. `topmost-composition.patch` creates GPUI's DirectComposition target with
+   `CreateTargetForHwnd(hwnd, true)`, as Zed did until
+   zed-industries/zed#66368 (2026-11-02) changed it to `false`. Windows allows
+   one topmost and one non-topmost target per window
+   ([`CreateTargetForHwnd`](https://learn.microsoft.com/en-us/windows/win32/api/dcomp/nf-dcomp-idcompositiondevice-createtargetforhwnd)).
+   Upstream moved GPUI to the non-topmost one so child windows, such as a
+   WebView2 hosted with wry's `build_as_child`, show above GPUI. A host that
+   draws its own composition visual beneath GPUI's transparent window, such as
+   a 3D viewport behind the UI, needs the non-topmost target itself; with
+   upstream's choice its own `CreateTargetForHwnd(hwnd, false)` fails with
+   `DCOMPOSITION_ERROR_WINDOW_ALREADY_COMPOSED` (`0x88980800`). The cost is
+   upstream's bug again: a child window inside a GPUI window is covered by
+   GPUI's content. Setting `GPUI_DISABLE_DIRECT_COMPOSITION=1` still shows
+   child windows, but gives up transparent, blurred and Mica backgrounds.
+   Drop this patch once zed-industries/gpui#640, which adds
+   `WindowOptions::draw_above_child_windows`, is released.
+2. `optional-debug-layer.patch`: debug builds request the DXGI and D3D11 debug
+   layers. `D3D11CreateDevice` returns `DXGI_ERROR_SDK_COMPONENT_MISSING` when
+   the D3D11 debug layer (the Graphics Tools optional feature) is missing or
+   mismatched, even when the DXGI debug interface exists
+   ([return values](https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-d3d11createdevice#return-value)).
+   The patch retries factory and device creation once without the debug flag
+   for that error only.
 
-## `gpui_windows/`
+## Dropped copies
 
-Zed's build script decides how to get shader bytecode from its own `cfg`s,
-which describe the host, so a Windows app built from Linux shipped no shaders
-and failed to create its renderer. This copy decides from the target. A build
-that can't run fxc embeds the HLSL and compiles it at startup with
-d3dcompiler_47. It also keeps GPUI on the window's topmost composition target,
-as before Zed moved it, so an app can draw its own visual beneath GPUI.
-[`gpui_windows/PATCHES.md`](gpui_windows/PATCHES.md) has the details.
+Upstream 0.3.0 covers what three earlier copies were for, so they are gone:
+
+- `gpui_wgpu/` built Zed's renderer against the wgpu 30 release instead of a
+  wgpu Git commit. `gpui_renderer_wgpu` 0.3.0 uses the wgpu 31.0.1 release.
+- `gpui_macos/` drew a frame without the `CAMetalDisplayLink` when the link
+  stopped calling back on GitHub's macOS runners. zed-industries/zed#67486
+  replaced that link with `CADisplayLink`, which 0.3.0 uses. Remaining frame
+  scheduling problems are tracked upstream in zed-industries/gpui#222 and
+  zed-industries/gpui#682.
+- `gpui_windows/` decided from the build machine, not the target, whether to
+  compile shaders, so Windows builds made on Linux or macOS shipped none; it
+  compiled them at startup instead. `gpui_renderer_d3d11`'s build script now
+  reads the target. A cross-built debug binary gets placeholder shaders, and a
+  release build needs `GPUI_SHADERS_DIR` pointing at the `.cso` files from a
+  Windows build of the same crate version.
+
+## Upstream status
+
+Upstream's [contributing guide](https://github.com/zed-industries/gpui/blob/main/CONTRIBUTING.md)
+asks for a discussion before any public API change, and takes bug fixes with
+tests as pull requests.
+
+| Change | Upstream |
+| --- | --- |
+| Frame observation, frame provenance hooks, programmatic text input, `request_frame` | Nothing yet; needs a feature discussion |
+| `aria_hidden` and `aria_read_only` builders | Proposed in zed-industries/gpui discussion #562 |
+| View-scoped redraws for interaction state | Discussed in zed-industries/gpui discussion #505; zed-industries/gpui#648 would replace the code it changes |
+| Synthetic pointer ownership | Related: zed-industries/gpui#589 (stale `mouse_position` re-hovers) |
+| Font fallback keeps weight, style and features | Related: zed-industries/gpui#111, #418, #463 |
+| CSS grid track lists | Nothing yet; needs a feature discussion |
+| Topmost composition target | zed-industries/gpui#640 |
+| Optional DirectX debug layer | Nothing yet; a bug fix |
 
 ## `gpui-pre/` and `gpui-ce/`
 
@@ -60,18 +106,17 @@ way. This includes the parts GPUI Kit depends on:
 The Kit demo's tests cover control states, focus, Unicode text replacement and
 redaction.
 
-Each copy is the published crate with three changes: the patches are applied,
-source files use LF line endings, and the published `Cargo.lock` is removed.
-
 ### Supported versions
 
 | Crate | Versions | Vendored here |
 | --- | --- | --- |
+| `gpui` | 0.3.0 | 0.3.0 |
+| `gpui_renderer_d3d11` | 0.3.0 | 0.3.0 |
 | `gpui-pre` | 0.3.5, 0.3.6, 0.3.7, 0.3.8, 0.3.9 | 0.3.9 |
 | `gpui-ce` | 0.2.2 | 0.2.2 |
 
-Each version has its own folder in `patches/<crate>/<version>/` with three
-patches, applied in this order:
+Each version of `gpui`, `gpui-pre` and `gpui-ce` has its own folder in
+`patches/<crate>/<version>/` with three patches, applied in this order:
 
 1. `automation.patch`: everything the bridge needs.
 2. `font-fallback.patch`: keeps the requested weight and style when a font
@@ -84,9 +129,7 @@ patches, applied in this order:
    `GridAutoFlow`, and the `Styled` builders `grid_template_columns`,
    `grid_template_rows`, `grid_auto_columns`, `grid_auto_rows`,
    `grid_auto_flow`, `grid_column` and `grid_row`. `gpui-mcp-html` needs it to
-   render `grid-template-*`; the bridge doesn't, so it can be skipped. The Zed
-   tree in `gpui/` carries the same change (see
-   [`gpui/PATCHES.md`](gpui/PATCHES.md)).
+   render `grid-template-*`; the bridge doesn't, so it can be skipped.
 
 The patches differ slightly between versions because the GPUI code they
 change differs:
@@ -97,9 +140,9 @@ change differs:
 - `gpui-ce` has no touch gestures, so it has no touch changes, and it shows
   tooltips from a different spot in `div.rs`.
 
-`gpui-pre.json` and `gpui-ce.json` list each version with its download
-checksum, and say which version is vendored here. For `gpui-pre`, they also
-record the Zed commit the release was cut from.
+`<crate>.json` lists each version with its download checksum and says which
+version is vendored here. For `gpui-pre`, it also records the Zed commit the
+release was cut from.
 
 ### Commands
 
@@ -110,6 +153,8 @@ lists every option.
 
 ```console
 # Check that a vendored copy matches the published crate plus the patches
+cargo xtask vendor --crate gpui --check
+cargo xtask vendor --crate gpui_renderer_d3d11 --check
 cargo xtask vendor --crate gpui-pre --check
 cargo xtask vendor --crate gpui-ce --check
 
@@ -117,6 +162,7 @@ cargo xtask vendor --crate gpui-ce --check
 cargo xtask vendor --crate gpui-ce
 
 # Write a patched copy of any supported version somewhere else
+cargo xtask vendor --crate gpui --output <dir>
 cargo xtask vendor --crate gpui-pre --version 0.3.5 --output <dir>
 cargo xtask vendor --crate gpui-pre --version 0.3.5 --output <dir> --without font-fallback
 cargo xtask vendor --crate gpui-pre --version 0.3.5 --output <dir> --without font-fallback --without grid
@@ -128,37 +174,43 @@ workspace `Cargo.toml` doesn't match its `.json` file.
 
 ### What CI checks
 
-- Both vendored copies match the published crate plus their patches.
+- Every vendored copy matches the published crate plus its patches.
 - The bridge builds, passes its tests and passes Clippy on every OS against
-  both vendored copies.
+  the vendored `gpui`, `gpui-pre` and `gpui-ce`.
 - On Linux it does the same against patched `gpui-pre` 0.3.5 to 0.3.8,
-  against `gpui-pre` 0.3.9 and `gpui-ce` 0.2.2 without the font patch, and
-  against `gpui-pre` 0.3.9 without the grid patch.
+  against `gpui` 0.3.0, `gpui-pre` 0.3.9 and `gpui-ce` 0.2.2 without the font
+  patch, and against `gpui` 0.3.0 and `gpui-pre` 0.3.9 without the grid patch.
 - `gpui-mcp-html` builds, passes its tests and passes Clippy against the
-  vendored `gpui-pre` as well as the Zed tree.
-- The Kit demo builds and passes its tests.
-- The bridge builds and passes its tests on Rust 1.95, the oldest version it
-  supports, on Linux. Zed's `gpui_macos` at the vendored commit calls
-  `Option::map_or_default`, so the `zed` backend on macOS needs a newer Rust;
-  the workspace builds with 1.98.1, the toolchain Zed pins.
-- Fresh apps that install the bridge from the pushed Git commit build, one for
-  GPUI Kit and one for `gpui-ce`. In each, the app's GPUI crates and the bridge
-  must share a single patched GPUI.
+  vendored `gpui` and `gpui-pre`.
+- The Kit demo (GPUI Kit 0.8.0 on `gpui-pre`) builds and passes its tests.
+- The `gpui-pre` and `gpui-ce` backends build and pass their tests on Rust
+  1.95, the oldest version the bridge supports, on Linux. GPUI 0.3.0 needs a
+  newer Rust (its macros call `str::trim_prefix`), so the `zed` backend builds
+  with the workspace toolchain, 1.100.0, the toolchain GPUI pins.
+- Fresh apps that install the bridge from the pushed Git commit build: GPUI
+  Kit 1.0 on `gpui`, GPUI Kit 0.8 on `gpui-pre`, and `gpui-ce`. In each, the
+  app's GPUI crates and the bridge must share a single patched GPUI.
 
 To run that last check yourself against a pushed commit:
 
 ```console
 cargo xtask check-consumer --backend gpui-kit --repository https://github.com/themixednuts/gpui-mcp --rev <full-commit-sha> --target-dir target
+cargo xtask check-consumer --backend gpui-kit-0.8 --repository https://github.com/themixednuts/gpui-mcp --rev <full-commit-sha> --target-dir target
 cargo xtask check-consumer --backend gpui-ce --repository https://github.com/themixednuts/gpui-mcp --rev <full-commit-sha> --target-dir target
 ```
 
 The Kit demo is a separate workspace. Cargo would otherwise turn on both the
 `zed` and `gpui-pre` features of the bridge at once, which is not allowed. For
-the same reason, `--all-features` on the main workspace fails on purpose.
+the same reason, `--all-features` on the main workspace fails on purpose. The
+demo stays on GPUI Kit 0.8: Cargo locks every optional dependency of a path
+dependency, and the bridge's optional `gpui-pre` (0.3.9 at most) conflicts
+with the `gpui-pre-macros` 0.3.16 that GPUI Kit 1.0 pins. Apps that install
+the bridge from Git don't lock unused optional dependencies, so GPUI Kit 1.0
+apps are unaffected; the `gpui-kit` consumer check covers them.
 
 ### Adding a new version
 
-When GPUI Kit or `gpui-ce` moves to a new version:
+When GPUI, GPUI Kit or `gpui-ce` moves to a new version:
 
 1. Add the version to `<crate>.json` and make it the `vendored` one.
 2. Copy the newest folder in `patches/<crate>/` to the new version and fix
