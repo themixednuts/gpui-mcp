@@ -25,7 +25,7 @@ Add the bridge and its GPUI build to your app:
 ```toml
 [dependencies]
 gpui = "=0.2.2"
-gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "16c9aa7ea6d897a8044d9501cde1b295256722f2", features = ["font-kit", "wayland", "x11"] }
+gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "27bbbc1cc480a7500cec122f120e796d1fb8500c", features = ["font-kit", "wayland", "x11"] }
 gpui-mcp = { git = "https://github.com/themixednuts/gpui-mcp", branch = "main" }
 
 [patch.crates-io]
@@ -33,11 +33,24 @@ gpui = { git = "https://github.com/themixednuts/gpui-mcp", branch = "main" }
 
 [patch."https://github.com/zed-industries/zed"]
 gpui = { git = "https://github.com/themixednuts/gpui-mcp", branch = "main" }
+gpui_wgpu = { git = "https://github.com/themixednuts/gpui-mcp", branch = "main" }
+gpui_macos = { git = "https://github.com/themixednuts/gpui-mcp", branch = "main" }
+gpui_windows = { git = "https://github.com/themixednuts/gpui-mcp", branch = "main" }
 ```
 
-Both patches are required. They keep your app, `gpui_platform`, and the bridge
-on one GPUI build. They can go away once the additions in the
-[vendor patch inventory](vendor/gpui/PATCHES.md) land upstream.
+Both `gpui` patches are required. They keep your app, `gpui_platform`, and the
+bridge on one GPUI build. They can go away once the additions in the
+[vendor patch inventory](vendor/gpui/PATCHES.md) land upstream. The
+`gpui_wgpu` patch puts GPUI's renderer on the wgpu 30 release, so an app that
+uses wgpu itself links one wgpu; see
+[`vendor/gpui_wgpu/PATCHES.md`](vendor/gpui_wgpu/PATCHES.md). The
+`gpui_macos` patch keeps a macOS window drawing when its display link stops
+calling back; see
+[`vendor/gpui_macos/PATCHES.md`](vendor/gpui_macos/PATCHES.md). The
+`gpui_windows` patch lets a Windows app built from Linux or macOS draw: such a
+build can't run fxc, so the renderer compiles its shaders at startup. It also
+keeps GPUI's composition target topmost, so an app can draw beneath GPUI; see
+[`vendor/gpui_windows/PATCHES.md`](vendor/gpui_windows/PATCHES.md).
 
 Install the bridge when you open a window:
 

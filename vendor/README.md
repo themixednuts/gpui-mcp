@@ -6,7 +6,10 @@ GPUI ships an equivalent.
 
 | Directory | What it is | Used by |
 | --- | --- | --- |
-| `gpui/` | GPUI 0.2.2 from Zed commit `16c9aa7ea6d897a8044d9501cde1b295256722f2` | The `zed` backend |
+| `gpui/` | GPUI 0.2.2 from Zed commit `27bbbc1cc480a7500cec122f120e796d1fb8500c` | The `zed` backend |
+| `gpui_wgpu/` | GPUI's wgpu renderer from the same Zed commit, built against the wgpu 30 release | The `zed` backend on Linux, FreeBSD and the web |
+| `gpui_macos/` | GPUI's macOS platform from the same Zed commit, drawing without its Metal display link when the link stops answering | The `zed` backend on macOS |
+| `gpui_windows/` | GPUI's Windows platform from the same Zed commit, compiling its shaders at startup when the build can't run fxc and keeping its composition target topmost | The `zed` backend on Windows |
 | `gpui-pre/` | The crates.io `gpui-pre` 0.3.9 release (Zed commit `93d745668805029476e6d7fbb19652116fed51de`), as used by GPUI Kit 0.8.0 | The `gpui-pre` backend |
 | `gpui-ce/` | The crates.io `gpui-ce` 0.2.2 release, the community fork of GPUI | The `gpui-ce` backend |
 | `patches/<crate>/<version>/` | The patches for each supported `gpui-pre` and `gpui-ce` version | `gpui-pre/`, `gpui-ce/` and downstream apps |
@@ -15,9 +18,35 @@ Each copy keeps its Apache-2.0 license in `LICENSE-APACHE`.
 
 ## `gpui/`
 
-The changes are listed in [`gpui/PATCHES.md`](gpui/PATCHES.md). The ones
-present on 2026-09-22 were still unmerged upstream that day. The frame-cost
-changes added on 2026-09-23 were written against the same commit.
+The changes are listed in [`gpui/PATCHES.md`](gpui/PATCHES.md). They were
+rebased onto Zed `main` on 2026-11-12 and were still unmerged upstream that
+day. The Zed crates the `zed` backend builds against (`gpui_platform` and the
+rest) come from the same commit.
+
+## `gpui_wgpu/`
+
+Zed's renderer takes wgpu from a gfx-rs commit after 30.0.1, so an app on the
+wgpu 30 release would link two wgpus. This copy builds against the release;
+[`gpui_wgpu/PATCHES.md`](gpui_wgpu/PATCHES.md) lists the two API differences
+and the two wgpu fixes it goes without.
+
+## `gpui_macos/`
+
+Zed draws a macOS window only when its `CAMetalDisplayLink` calls back. On
+GitHub's macOS runners the link sometimes stopped calling back, so the window
+stopped drawing. When a wake goes unanswered, this copy draws the frame
+without the link and attaches a new one;
+[`gpui_macos/PATCHES.md`](gpui_macos/PATCHES.md) has the evidence.
+
+## `gpui_windows/`
+
+Zed's build script decides how to get shader bytecode from its own `cfg`s,
+which describe the host, so a Windows app built from Linux shipped no shaders
+and failed to create its renderer. This copy decides from the target. A build
+that can't run fxc embeds the HLSL and compiles it at startup with
+d3dcompiler_47. It also keeps GPUI on the window's topmost composition target,
+as before Zed moved it, so an app can draw its own visual beneath GPUI.
+[`gpui_windows/PATCHES.md`](gpui_windows/PATCHES.md) has the details.
 
 ## `gpui-pre/` and `gpui-ce/`
 
@@ -109,7 +138,9 @@ workspace `Cargo.toml` doesn't match its `.json` file.
   vendored `gpui-pre` as well as the Zed tree.
 - The Kit demo builds and passes its tests.
 - The bridge builds and passes its tests on Rust 1.95, the oldest version it
-  supports.
+  supports, on Linux. Zed's `gpui_macos` at the vendored commit calls
+  `Option::map_or_default`, so the `zed` backend on macOS needs a newer Rust;
+  the workspace builds with 1.98.1, the toolchain Zed pins.
 - Fresh apps that install the bridge from the pushed Git commit build, one for
   GPUI Kit and one for `gpui-ce`. In each, the app's GPUI crates and the bridge
   must share a single patched GPUI.
