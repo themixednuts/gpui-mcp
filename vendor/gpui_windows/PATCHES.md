@@ -2,7 +2,7 @@
 
 This directory is Zed's `gpui_windows` at commit
 `27bbbc1cc480a7500cec122f120e796d1fb8500c`, the same commit as
-[`../gpui/`](../gpui/PATCHES.md), with two changes.
+[`../gpui/`](../gpui/PATCHES.md), with the changes below.
 
 ## Shaders for Windows builds made on another OS
 
@@ -34,8 +34,8 @@ This copy decides from the target:
   place, with `#line` directives so errors name the original file and line.
   A compile error is logged with its message, as Zed logs it.
 
-`debug_assertions` no longer chooses where shaders come from. The diagnostics
-Zed gates on it (live-object reports, the DXGI debug layer) are unchanged.
+`debug_assertions` no longer chooses where shaders come from. It still
+enables live-object reports and requests the DirectX debug layer.
 Debug builds on Windows lose Zed's debug shader info and pick up edits to
 `shaders.hlsl` on rebuild rather than on restart.
 
@@ -65,6 +65,15 @@ GPUI's content, including menus, popovers and tooltips. Setting
 `GPUI_DISABLE_DIRECT_COMPOSITION=1` still shows child windows, but gives up
 transparent, blurred and Mica backgrounds. Drop this change once GPUI lets an
 app choose which target it takes.
+
+## DirectX debug layers are optional
+
+The DXGI debug interface and the D3D11 device debug layer are separate.
+`D3D11CreateDevice` can return `DXGI_ERROR_SDK_COMPONENT_MISSING` if its
+[debug layer is missing or mismatched](https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-d3d11createdevice#return-value).
+Request the debug layers when debug assertions are enabled. If creating
+the DXGI factory or D3D11 device returns that code, retry once without the
+debug flag. Other failures keep their normal error handling.
 
 As in `../gpui/`, `Cargo.toml` has Zed workspace inheritance unwound so the
 crate builds outside the Zed workspace. Drop this change once Zed's build
