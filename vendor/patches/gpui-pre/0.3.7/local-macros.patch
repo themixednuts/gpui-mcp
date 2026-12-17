@@ -1,0 +1,12 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 0b75bb8..029e757 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -324,6 +324,7 @@ version = "7.7.1"
+ [dependencies.gpui_macros]
+ version = "=0.3.7"
+ package = "gpui-pre-macros"
++path = "macros"
+ 
+ [dependencies.gpui_shared_string]
+ version = "=0.3.7"

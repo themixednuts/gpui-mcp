@@ -14,6 +14,14 @@ use crate::patch::{self, Files};
 /// The series every GPUI crate carries, applied in this order.
 const GPUI_SERIES: &[Patch] = &[Patch::Automation, Patch::FontFallback, Patch::Grid];
 
+/// The series gpui-pre carries: the GPUI series, then `local-macros`.
+const GPUI_PRE_SERIES: &[Patch] = &[
+    Patch::Automation,
+    Patch::FontFallback,
+    Patch::Grid,
+    Patch::LocalMacros,
+];
+
 /// The series GPUI's Direct3D 11 renderer carries, applied in this order.
 const D3D11_SERIES: &[Patch] = &[Patch::TopmostComposition, Patch::OptionalDebugLayer];
 
@@ -57,7 +65,8 @@ impl Crate {
     /// The patches in each version's series, applied in this order.
     fn series(self) -> &'static [Patch] {
         match self {
-            Self::Gpui | Self::GpuiPre | Self::GpuiCe => GPUI_SERIES,
+            Self::Gpui | Self::GpuiCe => GPUI_SERIES,
+            Self::GpuiPre => GPUI_PRE_SERIES,
             Self::GpuiRendererD3d11 => D3D11_SERIES,
         }
     }
@@ -78,6 +87,10 @@ pub(crate) enum Patch {
     /// Retries Direct3D device creation without the debug layer when the
     /// debug layer isn't installed.
     OptionalDebugLayer,
+    /// Builds gpui-pre with its own release of `gpui-pre-macros`, copied
+    /// into `macros/`. A path source is a different package to Cargo, so it
+    /// shares a lockfile with GPUI Kit 1.0's newer `gpui-pre-macros`.
+    LocalMacros,
 }
 
 impl Patch {
@@ -88,6 +101,7 @@ impl Patch {
             Self::Grid => "grid",
             Self::TopmostComposition => "topmost-composition",
             Self::OptionalDebugLayer => "optional-debug-layer",
+            Self::LocalMacros => "local-macros",
         }
     }
 }
@@ -117,6 +131,11 @@ pub(crate) fn run(root: &Path, args: &VendorArgs) -> Result<()> {
     let series = args.krate.series();
     if args.without.contains(&Patch::Automation) {
         bail!("the automation patch is what the bridge needs and can't be left out");
+    }
+    if args.without.contains(&Patch::LocalMacros) {
+        bail!(
+            "the local-macros patch keeps the workspace lockfile resolvable and can't be left out"
+        );
     }
     if let Some(patch) = args.without.iter().find(|patch| !series.contains(patch)) {
         bail!("{name} has no {} patch", patch.name());
@@ -211,13 +230,8 @@ fn patched_release(
     series: &Path,
     applied: &[Patch],
 ) -> Result<Files> {
-    let url = format!("https://static.crates.io/crates/{name}/{name}-{version}.crate");
-    let archive = download(&url)?;
     let sha256 = release["sha256"].as_str().context("missing `sha256`")?;
-    if format!("{:x}", Sha256::digest(&archive)) != sha256 {
-        bail!("{name} archive checksum mismatch");
-    }
-    let mut files = extract(&archive, &format!("{name}-{version}"))?;
+    let mut files = published(name, version, sha256)?;
     // gpui-pre records the Zed commit it was cut from; the others do not.
     if let Some(zed_rev) = release.get("zed_rev").and_then(serde_json::Value::as_str) {
         let manifest: toml::Value = toml::from_str(std::str::from_utf8(
@@ -230,6 +244,33 @@ fn patched_release(
             bail!("archive Zed revision does not match vendor/{name}.json");
         }
     }
+    // gpui-pre's macros release, copied in unpatched for `local-macros`.
+    if let Some(macros_sha256) = release
+        .get("macros_sha256")
+        .and_then(serde_json::Value::as_str)
+    {
+        let macros = format!("{name}-macros");
+        for (path, content) in published(&macros, version, macros_sha256)? {
+            files.insert(Path::new("macros").join(path), content);
+        }
+    }
+    for patch in applied {
+        let file = format!("{}.patch", patch.name());
+        let text = fs::read_to_string(series.join(&file))?;
+        patch::apply(&mut files, &text)
+            .with_context(|| format!("applying vendor/patches/{name}/{version}/{file}"))?;
+    }
+    Ok(files)
+}
+
+/// Download a crates.io release, check its checksum, and read its files.
+fn published(name: &str, version: &str, sha256: &str) -> Result<Files> {
+    let url = format!("https://static.crates.io/crates/{name}/{name}-{version}.crate");
+    let archive = download(&url)?;
+    if format!("{:x}", Sha256::digest(&archive)) != sha256 {
+        bail!("{name} {version} archive checksum mismatch");
+    }
+    let mut files = extract(&archive, &format!("{name}-{version}"))?;
     // The publisher ships CRLF sources; keep source patches independent of it.
     for (path, content) in &mut files {
         if path.starts_with("src") && path.extension().is_some_and(|ext| ext == "rs") {
@@ -237,12 +278,6 @@ fn patched_release(
         }
     }
     files.remove(Path::new("Cargo.lock"));
-    for patch in applied {
-        let file = format!("{}.patch", patch.name());
-        let text = fs::read_to_string(series.join(&file))?;
-        patch::apply(&mut files, &text)
-            .with_context(|| format!("applying vendor/patches/{name}/{version}/{file}"))?;
-    }
     Ok(files)
 }
 

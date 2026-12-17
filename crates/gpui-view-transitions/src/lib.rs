@@ -1,4 +1,4 @@
-//! CSS view transitions for GPUI Kit, on `gpui_base::motion`.
+//! CSS view transitions for GPUI 0.3 and GPUI Kit 1.0, on `gpui_base::motion`.
 //!
 //! A view transition animates a view from one state to the next through the
 //! standard pseudo-element tree:
@@ -68,8 +68,6 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
-
-extern crate gpui_pre as gpui;
 
 use gpui::{AnyElement, Bounds, IntoElement, Pixels, SharedString, Styled, Window, div};
 use gpui::{ParentElement, Point};
