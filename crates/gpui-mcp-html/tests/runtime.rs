@@ -1212,7 +1212,7 @@ fn bounds_of(automation: &Automation, id: &str) -> gpui_mcp::Rect {
     automation.snapshot().nodes[id].bounds.unwrap_or_default()
 }
 
-#[cfg(feature = "gpui-pre")]
+#[cfg(feature = "zed")]
 #[gpui::test]
 fn css_transitions_interpolate_interaction_changes(cx: &mut TestAppContext) {
     let css = "body { width: 600px; height: 400px; }
@@ -1260,7 +1260,7 @@ fn css_transitions_interpolate_interaction_changes(cx: &mut TestAppContext) {
     assert_close(settled.x, start.x, "settled position");
 }
 
-#[cfg(feature = "gpui-pre")]
+#[cfg(feature = "zed")]
 #[gpui::test]
 fn starting_style_and_keyframes_animate_on_first_render(cx: &mut TestAppContext) {
     let css = "body { width: 600px; height: 400px; }
@@ -1308,11 +1308,11 @@ fn starting_style_and_keyframes_animate_on_first_render(cx: &mut TestAppContext)
     );
 }
 
-/// Without GPUI Kit's motion runtime, a view transition applies its end
+/// On `gpui-pre`, a view transition applies its end
 /// state at once: nothing is captured or drawn over the new state.
-#[cfg(not(feature = "gpui-pre"))]
+#[cfg(not(feature = "zed"))]
 #[gpui::test]
-fn without_gpui_kit_view_transitions_apply_end_states(cx: &mut TestAppContext) {
+fn gpui_pre_view_transitions_apply_end_states(cx: &mut TestAppContext) {
     let linear = "animation-duration: 1s; animation-timing-function: linear;";
     let Some((automation, view, visual)) = mount_view(HERO_HTML, &hero_css(true, 0.0, linear), cx)
     else {
@@ -1342,11 +1342,11 @@ fn without_gpui_kit_view_transitions_apply_end_states(cx: &mut TestAppContext) {
     );
 }
 
-/// Without GPUI Kit's motion runtime, animated properties take their end
+/// On `gpui-pre`, animated properties take their end
 /// values at once rather than approximating the animation.
-#[cfg(not(feature = "gpui-pre"))]
+#[cfg(not(feature = "zed"))]
 #[gpui::test]
-fn without_gpui_kit_motion_applies_end_states(cx: &mut TestAppContext) {
+fn gpui_pre_motion_applies_end_states(cx: &mut TestAppContext) {
     let css = "body { width: 600px; height: 400px; }
 #page { display: flex; flex-direction: column; }
 .box { margin: 50px; width: 100px; height: 20px; transition: width 1s linear; }
@@ -1428,7 +1428,7 @@ body {{ width: 600px; height: 400px; }}
     )
 }
 
-#[cfg(feature = "gpui-pre")]
+#[cfg(feature = "zed")]
 #[gpui::test]
 fn navigation_view_transitions_move_named_elements(cx: &mut TestAppContext) {
     let linear = "animation-duration: 1s; animation-timing-function: linear;";
@@ -1494,7 +1494,7 @@ fn navigation_view_transitions_move_named_elements(cx: &mut TestAppContext) {
     assert_close(bounds_of(&automation, "hero").x, start.x, "no transition");
 }
 
-#[cfg(feature = "gpui-pre")]
+#[cfg(feature = "zed")]
 #[gpui::test]
 fn same_document_view_transitions_activate_their_types(cx: &mut TestAppContext) {
     let css = "body { width: 600px; height: 400px; }
@@ -1548,7 +1548,7 @@ main:active-view-transition-type(slide) .badge { width: 80px; }
     );
 }
 
-#[cfg(feature = "gpui-pre")]
+#[cfg(feature = "zed")]
 #[gpui::test]
 fn duplicate_and_missing_names_do_not_break_transitions(cx: &mut TestAppContext) {
     let css = "body { width: 600px; height: 400px; }

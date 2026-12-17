@@ -70,14 +70,6 @@ impl Stage {
     }
 }
 
-impl IntoElement for Stage {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
 impl Element for Stage {
     type RequestLayoutState = ();
     type PrepaintState = ();
@@ -182,14 +174,6 @@ impl Morph {
     }
 }
 
-impl IntoElement for Morph {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
 impl Element for Morph {
     type RequestLayoutState = ();
     type PrepaintState = ();
@@ -281,14 +265,6 @@ impl OldImage {
         })
         .with_priority(OLD_LAYER)
         .into_any_element()
-    }
-}
-
-impl IntoElement for OldImage {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
     }
 }
 
