@@ -36,7 +36,10 @@ gpui = { version = "=0.3.0" }
 gpui_pre = { package = "gpui-pre", version = ">=0.3.5, <=0.3.9" }
 gpui_ce = { package = "gpui-ce", version = "=0.2.2" }
 gpui_platform = { version = "=0.3.0", features = ["font-kit", "wayland", "x11"] }
-gpui-base = { version = "=1.0.0", default-features = false, features = ["gpui-pre"] }
+# GPUI Kit's base layer, for its motion runtime. Each 1.x release pins the GPUI
+# it builds on, so an app's GPUI Kit picks the release. Its `gpui-pre` feature
+# selects the official `gpui` crate, despite the name.
+gpui-base = { version = "1.0.0", default-features = false, features = ["gpui-pre"] }
 htmlswap = { git = "https://github.com/themixednuts/htmlswap", rev = "80d36dff051050165ad8fdabc89abd288c9a72fc" }
 image = { version = "0.25.10", default-features = false, features = ["png", "gif"] }
 interprocess = { version = "2.4.2", features = ["tokio"] }
