@@ -61,7 +61,7 @@ index e81be0c..4ace6d8 100644
  
                  if pushed_a11y_node {
 diff --git a/src/elements/div.rs b/src/elements/div.rs
-index 7d67693..441f66e 100644
+index 7d67693..5f84c29 100644
 --- a/src/elements/div.rs
 +++ b/src/elements/div.rs
 @@ -18,13 +18,13 @@
@@ -193,16 +193,24 @@ index 7d67693..441f66e 100644
          f: impl FnOnce(&Style, Point<Pixels>, Option<Hitbox>, &mut Window, &mut App) -> R,
      ) -> R {
          self.content_size = content_size;
-+        if window.next_frame.observed.is_enabled() {
-+            window
-+                .next_frame
-+                .observed
-+                .refine_interactivity(global_id, self.frame_node());
-+        }
++        let entered_frame_node = window.next_frame.observed.is_enabled()
++            && window.next_frame.observed.refine_interactivity(
++                global_id,
++                self.frame_node(),
++                bounds,
++            );
  
          #[cfg(any(feature = "inspector", debug_assertions))]
          window.with_inspector_state(
-@@ -2876,6 +2945,7 @@ impl Interactivity {
+@@ -2501,6 +2570,7 @@ impl Interactivity {
+                             let result = window.with_element_opacity(style.opacity, |window| {
+                                 f(&style, scroll_offset, hitbox, window, cx)
+                             });
++                            window.next_frame.observed.exit(entered_frame_node);
+                             (result, element_state)
+                         },
+                     )
+@@ -2876,6 +2946,7 @@ impl Interactivity {
          window: &mut Window,
          cx: &mut App,
      ) {
@@ -210,7 +218,7 @@ index 7d67693..441f66e 100644
          let is_focused = self
              .tracked_focus_handle
              .as_ref()
-@@ -3078,13 +3148,13 @@ impl Interactivity {
+@@ -3078,13 +3149,13 @@ impl Interactivity {
                      let pending_mouse_down = pending_mouse_down.clone();
                      let hitbox = hitbox.clone();
                      let has_aux_click_listeners = !aux_click_listeners.is_empty();
@@ -226,7 +234,7 @@ index 7d67693..441f66e 100644
                          }
                      }
                  });
-@@ -3212,7 +3282,7 @@ impl Interactivity {
+@@ -3212,7 +3283,7 @@ impl Interactivity {
                              let mut pending_mouse_down = pending_mouse_down.borrow_mut();
                              if pending_mouse_down.is_some() && hitbox.is_hovered(window) {
                                  captured_mouse_down = pending_mouse_down.take();
@@ -235,7 +243,7 @@ index 7d67693..441f66e 100644
                              } else if pending_mouse_down.is_some() {
                                  // Clear the pending mouse down event (without firing click handlers)
                                  // if the hitbox is not being hovered.
-@@ -3220,7 +3290,7 @@ impl Interactivity {
+@@ -3220,7 +3291,7 @@ impl Interactivity {
                                  // immediately after being clicked.
                                  // See https://github.com/zed-industries/zed/issues/24600 for more details
                                  pending_mouse_down.take();
@@ -244,7 +252,7 @@ index 7d67693..441f66e 100644
                              }
                          }
                          // Fire click handlers during the bubble phase.
-@@ -3363,10 +3433,10 @@ impl Interactivity {
+@@ -3363,10 +3434,10 @@ impl Interactivity {
  
              {
                  let active_state = active_state.clone();
@@ -257,7 +265,7 @@ index 7d67693..441f66e 100644
                      }
                  });
              }
-@@ -3377,7 +3447,7 @@ impl Interactivity {
+@@ -3377,7 +3448,7 @@ impl Interactivity {
                      .as_ref()
                      .and_then(|group_active| GroupHitboxes::get(&group_active.group, cx));
                  let hitbox = hitbox.clone();
@@ -266,7 +274,7 @@ index 7d67693..441f66e 100644
                      if phase == DispatchPhase::Bubble && !window.default_prevented() {
                          let group_hovered = active_group_hitbox
                              .is_some_and(|group_hitbox_id| group_hitbox_id.is_hovered(window));
-@@ -3387,7 +3457,7 @@ impl Interactivity {
+@@ -3387,7 +3458,7 @@ impl Interactivity {
                                  group: group_hovered,
                                  element: element_hovered,
                              };
@@ -275,7 +283,7 @@ index 7d67693..441f66e 100644
                          }
                      }
                  });
-@@ -3715,6 +3785,15 @@ impl Interactivity {
+@@ -3715,6 +3786,15 @@ impl Interactivity {
          if let Some(count) = self.aria.column_count {
              node.set_column_count(count);
          }
@@ -291,7 +299,7 @@ index 7d67693..441f66e 100644
          if !self.click_listeners.is_empty() {
              node.add_action(accesskit::Action::Click);
          }
-@@ -3725,6 +3804,43 @@ impl Interactivity {
+@@ -3725,6 +3805,43 @@ impl Interactivity {
              node.add_action(*action);
          }
      }
@@ -335,7 +343,7 @@ index 7d67693..441f66e 100644
  }
  
  /// The per-frame state of an interactive element. Used for tracking stateful interactions like clicks
-@@ -3795,6 +3911,22 @@ pub(crate) enum ActiveTooltip {
+@@ -3795,6 +3912,22 @@ pub(crate) enum ActiveTooltip {
      },
  }
  
@@ -358,7 +366,7 @@ index 7d67693..441f66e 100644
  pub(crate) fn clear_active_tooltip(
      active_tooltip: &Rc<RefCell<Option<ActiveTooltip>>>,
      window: &mut Window,
-@@ -3802,8 +3934,8 @@ pub(crate) fn clear_active_tooltip(
+@@ -3802,8 +3935,8 @@ pub(crate) fn clear_active_tooltip(
      match active_tooltip.borrow_mut().take() {
          None => {}
          Some(ActiveTooltip::WaitingForShow { .. }) => {}
@@ -369,7 +377,7 @@ index 7d67693..441f66e 100644
      }
  }
  
-@@ -3819,7 +3951,7 @@ pub(crate) fn clear_active_tooltip_if_not_hoverable(
+@@ -3819,7 +3952,7 @@ pub(crate) fn clear_active_tooltip_if_not_hoverable(
      };
      if should_clear {
          active_tooltip.borrow_mut().take();
@@ -378,7 +386,7 @@ index 7d67693..441f66e 100644
      }
  }
  
-@@ -3895,6 +4027,7 @@ pub(crate) fn register_tooltip_mouse_handlers(
+@@ -3895,6 +4028,7 @@ pub(crate) fn register_tooltip_mouse_handlers(
                          &build_tooltip,
                          &check_is_hovered_during_prepaint,
                          Some(long_press_tooltip_active.clone()),
@@ -386,7 +394,7 @@ index 7d67693..441f66e 100644
                          window,
                          cx,
                      ) {
-@@ -4033,6 +4166,7 @@ fn handle_tooltip_mouse_move(
+@@ -4033,6 +4167,7 @@ fn handle_tooltip_mouse_move(
                              &build_tooltip,
                              &check_is_hovered_during_prepaint,
                              None,
@@ -394,7 +402,7 @@ index 7d67693..441f66e 100644
                              window,
                              cx,
                          );
-@@ -4050,11 +4184,14 @@ fn handle_tooltip_mouse_move(
+@@ -4050,11 +4185,14 @@ fn handle_tooltip_mouse_move(
      }
  }
  
@@ -409,7 +417,7 @@ index 7d67693..441f66e 100644
      window: &mut Window,
      cx: &mut App,
  ) -> bool {
-@@ -4090,7 +4227,7 @@ fn show_tooltip(
+@@ -4090,7 +4228,7 @@ fn show_tooltip(
      });
      let did_show = new_tooltip.is_some();
      *active_tooltip.borrow_mut() = new_tooltip;
@@ -418,7 +426,7 @@ index 7d67693..441f66e 100644
      did_show
  }
  
-@@ -4152,7 +4289,7 @@ fn handle_tooltip_check_visible_and_update(
+@@ -4152,7 +4290,7 @@ fn handle_tooltip_check_visible_and_update(
                          return;
                      };
                      if active_tooltip.borrow_mut().take().is_some() {
@@ -427,7 +435,7 @@ index 7d67693..441f66e 100644
                      }
                  }
              });
-@@ -4255,6 +4392,14 @@ where
+@@ -4255,6 +4393,14 @@ where
          self.element.write_a11y_info(node);
      }
  
@@ -517,10 +525,10 @@ index 096e304..a5d9e54 100644
          _id: Option<&GlobalElementId>,
 diff --git a/src/frame_observer.rs b/src/frame_observer.rs
 new file mode 100644
-index 0000000..d26687c
+index 0000000..0900c46
 --- /dev/null
 +++ b/src/frame_observer.rs
-@@ -0,0 +1,753 @@
+@@ -0,0 +1,757 @@
 +//! Read-only rendered-frame observation for developer tooling and automation.
 +//!
 +//! GPUI's accessibility tree is the canonical description of a rendered UI.
@@ -1024,27 +1032,30 @@ index 0000000..d26687c
 +    /// prepaint but does not know about Element::frame_node. Its accessibility
 +    /// hooks registered the node; the inner Interactivity supplies these facts
 +    /// before children contribute text. Only the same open node may be refined.
++    ///
++    /// A wrapper without a role registers no node, so its Div is recorded here
++    /// as it would be unwrapped. Returns whether that opened a node, which the
++    /// caller passes to `exit` once the children are prepainted.
 +    pub(crate) fn refine_interactivity(
 +        &mut self,
 +        global_id: Option<&GlobalElementId>,
 +        data: FrameNodeData,
-+    ) {
++        bounds: Bounds<Pixels>,
++    ) -> bool {
 +        if !self.enabled {
-+            return;
++            return false;
 +        }
 +        let Some(id) = global_id.map(GlobalElementId::accesskit_node_id) else {
-+            return;
++            return false;
 +        };
 +        let Some(node) = self
 +            .parents
 +            .last()
 +            .and_then(|parent| self.nodes.get_mut(parent.index))
++            .filter(|node| node.accessibility_id == id)
 +        else {
-+            return;
++            return self.enter(global_id, Some(data), bounds);
 +        };
-+        if node.accessibility_id != id {
-+            return;
-+        }
 +        node.redacted |= data.redacted;
 +        for action in data.actions {
 +            if !node.actions.contains(&action) {
@@ -1054,6 +1065,7 @@ index 0000000..d26687c
 +        for (key, value) in data.metadata {
 +            node.metadata.entry(key).or_insert(value);
 +        }
++        false
 +    }
 +
 +    /// Return the index of `parent`'s node in this builder, when it is still

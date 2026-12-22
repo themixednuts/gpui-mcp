@@ -62,16 +62,22 @@ async fn observes_and_drives_kit_controls(cx: &mut TestAppContext) {
     .expect("drive Kit controls");
 
     cx.update_window(handle, |_, window, cx| {
-        // Kit's inner editor is the semantic input; its frame has no role.
-        let input = automation
-            .snapshot()
+        // The app's own ID names Kit's frame, which has no role. The input is
+        // the editor directly inside it, where the server's tools look for it.
+        let tree = automation.snapshot();
+        let frame = tree
             .nodes
-            .values()
-            .find(|node| node.role == Role::TextInput)
-            .expect("observed Kit text input")
-            .id
-            .clone();
-        assert!(window.focus_observed_element(&input, cx));
+            .get("name")
+            .unwrap_or_else(|| panic!("the input keeps its app ID: {tree:#?}"));
+        let inputs: Vec<_> = frame
+            .children
+            .iter()
+            .filter(|child| tree.nodes[*child].role == Role::TextInput)
+            .collect();
+        let [input] = inputs[..] else {
+            panic!("one editor directly inside the frame: {tree:#?}");
+        };
+        assert!(window.focus_observed_element(input, cx));
         assert!(
             view.read(cx).input.focus_handle(cx).is_focused(window),
             "observed input {input}: {:?}",

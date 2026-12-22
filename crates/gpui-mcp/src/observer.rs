@@ -641,9 +641,10 @@ mod tests {
     use std::rc::Rc;
 
     use gpui::{
-        AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
-        Render, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled as _,
-        StyledText, TestAppContext, Window, div, px, rgb,
+        App, AppContext as _, Bounds, Context, Div, Element, ElementId, Entity, GlobalElementId,
+        InspectorElementId, InteractiveElement as _, IntoElement, LayoutId, ParentElement as _,
+        Pixels, Render, Role, SharedString, Stateful, StatefulInteractiveElement as _,
+        StyleRefinement, Styled as _, StyledText, TestAppContext, Window, div, px, rgb,
     };
     use gpui_mcp_protocol::{
         MouseButton, NodeAction, Point, PointerCommand, Role as McpRole, ViewOutcome,
@@ -651,6 +652,120 @@ mod tests {
     };
 
     use crate::{Automation, input::dispatch_pointer};
+
+    /// An element from another crate that forwards to a `Div` without knowing
+    /// about frame observers, as GPUI Kit's input frame does.
+    struct Wrapper(Stateful<Div>);
+
+    #[cfg(not(feature = "zed"))]
+    impl IntoElement for Wrapper {
+        type Element = Self;
+
+        fn into_element(self) -> Self::Element {
+            self
+        }
+    }
+
+    impl Element for Wrapper {
+        type RequestLayoutState = <Stateful<Div> as Element>::RequestLayoutState;
+        type PrepaintState = <Stateful<Div> as Element>::PrepaintState;
+
+        fn id(&self) -> Option<ElementId> {
+            Element::id(&self.0)
+        }
+
+        fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+            self.0.source_location()
+        }
+
+        fn request_layout(
+            &mut self,
+            id: Option<&GlobalElementId>,
+            inspector: Option<&InspectorElementId>,
+            window: &mut Window,
+            cx: &mut App,
+        ) -> (LayoutId, Self::RequestLayoutState) {
+            self.0.request_layout(id, inspector, window, cx)
+        }
+
+        fn prepaint(
+            &mut self,
+            id: Option<&GlobalElementId>,
+            inspector: Option<&InspectorElementId>,
+            bounds: Bounds<Pixels>,
+            layout: &mut Self::RequestLayoutState,
+            window: &mut Window,
+            cx: &mut App,
+        ) -> Self::PrepaintState {
+            self.0.prepaint(id, inspector, bounds, layout, window, cx)
+        }
+
+        fn paint(
+            &mut self,
+            id: Option<&GlobalElementId>,
+            inspector: Option<&InspectorElementId>,
+            bounds: Bounds<Pixels>,
+            layout: &mut Self::RequestLayoutState,
+            prepaint: &mut Self::PrepaintState,
+            window: &mut Window,
+            cx: &mut App,
+        ) {
+            self.0
+                .paint(id, inspector, bounds, layout, prepaint, window, cx);
+        }
+
+        fn a11y_role(&self) -> Option<Role> {
+            self.0.a11y_role()
+        }
+
+        fn write_a11y_info(&self, node: &mut gpui::accesskit::Node) {
+            self.0.write_a11y_info(node);
+        }
+    }
+
+    struct WrapperFixture;
+
+    impl Render for WrapperFixture {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .id("root")
+                .child(Wrapper(
+                    div()
+                        .id("name")
+                        .w(px(200.0))
+                        .h(px(30.0))
+                        .on_mouse_move(|_, _, _| {})
+                        .child(div().id("editor").role(Role::TextInput).child("Ada")),
+                ))
+                .child(Wrapper(div().id("save").role(Role::Button).child("Save")))
+                .child(div().id("after").child("After"))
+        }
+    }
+
+    #[gpui::test]
+    fn wrapped_elements_without_a_role_keep_their_id(cx: &mut TestAppContext) {
+        let automation = Automation::isolated();
+        let observed = automation.clone();
+        let (_, visual) = cx.add_window_view(move |window, _| {
+            observed.attach(window);
+            WrapperFixture
+        });
+        visual.run_until_parked();
+        let tree = automation.snapshot();
+
+        let name = &tree.nodes["name"];
+        assert_eq!(name.role, McpRole::Group);
+        assert_eq!(name.parent.as_deref(), Some("root"));
+        assert_eq!(name.children, ["editor"]);
+        assert!(name.actions.contains(&NodeAction::Hover));
+        assert_eq!(name.bounds.map(|bounds| bounds.width), Some(200.0));
+        // A wrapper with a role was already listed, and is listed once.
+        assert_eq!(tree.nodes["save"].role, McpRole::Button);
+        assert_eq!(tree.nodes["save"].label.as_deref(), Some("Save"));
+        // The wrapper closes before its next sibling opens.
+        assert_eq!(tree.nodes["after"].parent.as_deref(), Some("root"));
+        assert_eq!(tree.nodes["root"].children, ["after", "name", "save"]);
+    }
 
     struct SemanticFixture {
         clicked: Rc<Cell<bool>>,

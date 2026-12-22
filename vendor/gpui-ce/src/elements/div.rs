@@ -2331,12 +2331,12 @@ impl Interactivity {
         f: impl FnOnce(&Style, Point<Pixels>, Option<Hitbox>, &mut Window, &mut App) -> R,
     ) -> R {
         self.content_size = content_size;
-        if window.next_frame.observed.is_enabled() {
-            window
-                .next_frame
-                .observed
-                .refine_interactivity(global_id, self.frame_node());
-        }
+        let entered_frame_node = window.next_frame.observed.is_enabled()
+            && window.next_frame.observed.refine_interactivity(
+                global_id,
+                self.frame_node(),
+                bounds,
+            );
 
         #[cfg(any(feature = "inspector", debug_assertions))]
         window.with_inspector_state(
@@ -2418,6 +2418,7 @@ impl Interactivity {
                             let scroll_offset =
                                 self.clamp_scroll_position(bounds, &style, window, cx);
                             let result = f(&style, scroll_offset, hitbox, window, cx);
+                            window.next_frame.observed.exit(entered_frame_node);
                             (result, element_state)
                         },
                     )

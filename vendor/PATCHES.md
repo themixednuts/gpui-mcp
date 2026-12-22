@@ -36,7 +36,10 @@ rebased onto Zed `27bbbc1` on 2026-11-12, and onto `gpui` 0.3.0 on
   the standard accessibility hooks are observed even without overriding
   `frame_node`. A wrapped Div contributes its interaction provenance during
   prepaint, preserving actions, metadata and redaction through external
-  wrappers such as GPUI Kit's test-support elements;
+  wrappers such as GPUI Kit's test-support elements. If the wrapper has no
+  role, and so registers no node, the wrapped Div registers its own, as GPUI
+  Kit's input frame does. The same goes for any other element with an ID that
+  prepaints through `Interactivity`, such as an image or a uniform list;
 - `aria_disabled`, `aria_hidden`, and `aria_read_only` builders that forward to
   the corresponding AccessKit node states. An ID-bearing, hidden `Div` with no
   other role reports `Role::Group` so the hidden state covers its descendants;

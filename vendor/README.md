@@ -100,6 +100,8 @@ Both carry the same changes as `gpui/`, so all three backends behave the same
 way. This includes the parts GPUI Kit depends on:
 
 - Accessibility elements from other crates are observed.
+- An ID stays in the tree when its element is wrapped by one without a role,
+  as a Kit input's frame is.
 - Clicks and other interactions are still detected through wrapper elements.
 - Focusing a Kit input focuses the editor inside it.
 
