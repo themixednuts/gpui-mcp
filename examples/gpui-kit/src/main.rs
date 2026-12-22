@@ -16,7 +16,7 @@ fn main() {
     gpui_kit::application().with_assets(Assets).run(|cx| {
         gpui_kit::init(cx);
         let options = WindowOptions {
-            window_bounds: Some(WindowBounds::centered(size(px(640.0), px(420.0)), cx)),
+            window_bounds: Some(WindowBounds::centered(None, size(px(640.0), px(420.0)), cx)),
             ..WindowOptions::default()
         };
         let opened = gpui_kit::open_window(options, cx, |window, cx| {
@@ -38,11 +38,14 @@ fn main() {
             });
             cx.new(|cx| Demo::new(window, cx, Some(bridge)))
         });
-        if let Err(error) = opened {
-            eprintln!("could not open demo window: {error}");
-            cx.quit();
-            return;
-        }
-        cx.activate(true);
+        cx.spawn(async move |cx| {
+            if let Err(error) = opened.await {
+                eprintln!("could not open demo window: {error}");
+                cx.update(|cx| cx.quit());
+                return;
+            }
+            cx.update(|cx| cx.activate(true));
+        })
+        .detach();
     });
 }

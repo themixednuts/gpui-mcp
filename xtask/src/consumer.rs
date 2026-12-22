@@ -1,8 +1,8 @@
 //! `cargo xtask check-consumer`: build a standalone app that installs the
 //! bridge from a published Git commit.
 //!
-//! The app follows the README's recipe for one backend: GPUI Kit on gpui-pre,
-//! or gpui-ce with its platform crate. It type-checks `BridgeHandle::install`
+//! The app follows the README's recipe for one backend: GPUI Kit 1.x on GPUI,
+//! GPUI Kit 0.8 on gpui-pre, or gpui-ce with its platform crate. It type-checks `BridgeHandle::install`
 //! with that backend's `Window` and `App`, and verifies that the app's GPUI
 //! crates and the bridge all share the one patched GPUI package from the
 //! requested commit.
@@ -19,7 +19,7 @@ use serde_json::Value;
 
 #[derive(Clone, Copy, ValueEnum)]
 pub(crate) enum Backend {
-    /// GPUI Kit 1.0.0 on GPUI 0.3.0.
+    /// GPUI Kit 1.1.0 on GPUI 0.3.0.
     #[value(name = "gpui-kit")]
     Kit,
     /// GPUI Kit 0.8.0 on gpui-pre 0.3.9.
@@ -59,7 +59,7 @@ impl Backend {
     fn recipe(self) -> Recipe {
         match self {
             Self::Kit => Recipe {
-                dependencies: "gpui-kit = \"=1.0.0\"",
+                dependencies: "gpui-kit = \"=1.1.0\"",
                 feature: "zed",
                 gpui: ("gpui", "0.3.0"),
                 patches: &["gpui_renderer_d3d11"],
