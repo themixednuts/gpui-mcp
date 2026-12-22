@@ -33,7 +33,7 @@ gpui = { git = "https://github.com/themixednuts/gpui-mcp", branch = "main" }
 gpui_renderer_d3d11 = { git = "https://github.com/themixednuts/gpui-mcp", branch = "main" }
 ```
 
-GPUI Kit 1.0 apps use the same two patches, with `gpui-kit = "=1.0.0"` in place
+GPUI Kit 1.x apps use the same two patches, with `gpui-kit = "=1.1.0"` in place
 of `gpui` and `gpui_platform`.
 
 The `gpui` patch is required. It keeps your app, `gpui_platform`, and the
@@ -197,7 +197,7 @@ with `send_message`, then wait again."
 
 ## GPUI Kit, `gpui-pre` and `gpui-ce`
 
-Besides GPUI itself (`gpui` 0.3.0, which GPUI Kit 1.0 uses), the bridge works
+Besides GPUI itself (`gpui` 0.3.0, which GPUI Kit 1.x uses), the bridge works
 with two other GPUI releases on crates.io:
 
 | GPUI crate | Used by | Supported versions | Bridge feature |
@@ -208,13 +208,13 @@ with two other GPUI releases on crates.io:
 Each needs a small set of GPUI patches, which this repository provides. The
 recipes below pull in a patched copy from here.
 
-### GPUI Kit 1.0 (`gpui` 0.3.0)
+### GPUI Kit 1.x (`gpui` 0.3.0)
 
-GPUI Kit 1.0 is built on `gpui` 0.3.0, so it uses the default `zed` backend:
+GPUI Kit 1.x is built on `gpui` 0.3.0, so it uses the default `zed` backend:
 
 ```toml
 [dependencies]
-gpui-kit = "=1.0.0"
+gpui-kit = "=1.1.0"
 gpui-mcp = { git = "https://github.com/themixednuts/gpui-mcp", branch = "main" }
 
 [patch.crates-io]
@@ -223,7 +223,12 @@ gpui_renderer_d3d11 = { git = "https://github.com/themixednuts/gpui-mcp", branch
 ```
 
 Call `gpui_kit::init(cx)`, open the window with `gpui_kit::open_window`, and
-install the bridge as usual.
+install the bridge as usual. The bridge accepts Kit's `Window` and `App`
+directly. To see it working, run the [Kit demo](examples/gpui-kit):
+
+```console
+cargo run --manifest-path examples/gpui-kit/Cargo.toml
+```
 
 ### GPUI Kit 0.8.0 (`gpui-pre` 0.3.9)
 
@@ -239,12 +244,7 @@ gpui-pre = { git = "https://github.com/themixednuts/gpui-mcp", branch = "main" }
 ```
 
 Call `gpui_kit::init(cx)`, open the window with `gpui_kit::open_window`, and
-install the bridge as usual. The bridge accepts Kit's `Window` and `App`
-directly. To see it working, run the [Kit demo](examples/gpui-kit):
-
-```console
-cargo run --manifest-path examples/gpui-kit/Cargo.toml
-```
+install the bridge as usual.
 
 ### `gpui-ce` 0.2.2
 
@@ -308,8 +308,12 @@ patches are kept working.
   feature keeps its name from when GPUI lived in the Zed repository.
 - Kit components that publish accessibility info work with all the tools.
   Custom-drawn components only show what they annotate.
-- In Kit 0.7.0, disabled controls report `enabled: true` and read-only inputs
-  don't report `read_only`. Kit doesn't publish these states yet.
+- In Kit 1.1.0, disabled buttons and checkboxes report `enabled: false`.
+  Disabled and read-only inputs don't report either state, because Kit doesn't
+  publish it, but they leave `set_text` out of their `actions`.
+- In Kit 1.1.0, inputs are listed under Kit's own `input-state` id. The
+  `.id()` you give an `Input` only appears in the node's `gpui_path` metadata.
+  Set `aria_label` (or a placeholder) and find inputs by role and label.
 - `gpui-mcp-html` runs CSS transitions, `@keyframes` and view transitions on
   GPUI Kit 1.0's `gpui_base::motion`, the runtime generated GPUI Kit code
   uses, with the default `zed` backend. It works with GPUI Kit before 1.0 as

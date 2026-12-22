@@ -6,10 +6,10 @@ use gpui_kit::{
 use gpui_mcp::{Automation, NodeAction, Role};
 
 #[gpui_kit::test]
-fn observes_and_drives_kit_controls(cx: &mut TestAppContext) {
+async fn observes_and_drives_kit_controls(cx: &mut TestAppContext) {
     let automation = Automation::isolated();
     let observed = automation.clone();
-    let (handle, view) = cx.update(|cx| {
+    let opened = cx.update(|cx| {
         gpui_kit::init(cx);
         gpui_kit::open_window(
             WindowOptions {
@@ -20,13 +20,13 @@ fn observes_and_drives_kit_controls(cx: &mut TestAppContext) {
                 ..WindowOptions::default()
             },
             cx,
-            |window, cx| {
+            move |window, cx| {
                 observed.attach(window);
                 cx.new(|cx| Demo::new(window, cx, None))
             },
         )
-        .expect("open Kit test window")
     });
+    let (handle, view) = opened.await.expect("open Kit test window");
     cx.run_until_parked();
 
     cx.update_window(handle, |_, window, cx| {
@@ -62,8 +62,7 @@ fn observes_and_drives_kit_controls(cx: &mut TestAppContext) {
     .expect("drive Kit controls");
 
     cx.update_window(handle, |_, window, cx| {
-        // Kit exposes the outer frame as the semantic input and redirects its
-        // accessibility Focus action to the inner editor's input handler.
+        // Kit's inner editor is the semantic input; its frame has no role.
         let input = automation
             .snapshot()
             .nodes
@@ -155,4 +154,101 @@ fn wrapped_controls_keep_provenance_and_redaction(cx: &mut TestAppContext) {
     );
     assert_eq!(node.label, None);
     assert_eq!(tree.nodes["public-parent"].label.as_deref(), Some("Public"));
+}
+
+#[gpui_kit::test]
+async fn reports_disabled_and_read_only_kit_controls(cx: &mut TestAppContext) {
+    use gpui_kit::{
+        Context, Entity, IntoElement, Render, Window,
+        component::{
+            Disableable as _,
+            button::Button,
+            checkbox::Checkbox,
+            input::{Input, InputState},
+        },
+        div,
+        prelude::*,
+    };
+
+    struct Controls {
+        editable: Entity<InputState>,
+        read_only: Entity<InputState>,
+        disabled: Entity<InputState>,
+    }
+    impl Render for Controls {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .child(Button::new("button").label("Save"))
+                .child(
+                    Button::new("disabled-button")
+                        .label("Delete")
+                        .disabled(true),
+                )
+                .child(Checkbox::new("checkbox").label("Agree"))
+                .child(
+                    Checkbox::new("disabled-checkbox")
+                        .label("Locked")
+                        .disabled(true),
+                )
+                .child(Input::new(&self.editable).aria_label("Editable"))
+                .child(
+                    Input::new(&self.read_only)
+                        .aria_label("Read-only")
+                        .readonly(true),
+                )
+                .child(
+                    Input::new(&self.disabled)
+                        .aria_label("Disabled")
+                        .disabled(true),
+                )
+        }
+    }
+
+    let automation = Automation::isolated();
+    let observed = automation.clone();
+    let opened = cx.update(|cx| {
+        gpui_kit::init(cx);
+        gpui_kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            observed.attach(window);
+            cx.new(|cx| Controls {
+                editable: cx.new(|cx| InputState::new(window, cx)),
+                read_only: cx.new(|cx| InputState::new(window, cx)),
+                disabled: cx.new(|cx| InputState::new(window, cx)),
+            })
+        })
+    });
+    let (handle, _) = opened.await.expect("open Kit test window");
+    cx.run_until_parked();
+    cx.update_window(handle, |_, window, cx| window.render_frame(cx))
+        .expect("render Kit controls");
+
+    let tree = automation.snapshot();
+    for (id, enabled) in [
+        ("button", true),
+        ("disabled-button", false),
+        ("checkbox", true),
+        ("disabled-checkbox", false),
+    ] {
+        assert_eq!(tree.nodes[id].state.enabled, enabled, "{id}");
+    }
+
+    // Kit's inner editor is the input's accessibility node, and Kit publishes
+    // neither its disabled nor its read-only state there. What agents can rely
+    // on is that only an editable input accepts text.
+    for (label, editable) in [
+        ("Editable", true),
+        ("Read-only", false),
+        ("Disabled", false),
+    ] {
+        let input = tree
+            .nodes
+            .values()
+            .find(|node| node.role == Role::TextInput && node.label.as_deref() == Some(label))
+            .unwrap_or_else(|| panic!("{label} input in {tree:#?}"));
+        assert_eq!(
+            input.actions.contains(&NodeAction::SetText),
+            editable,
+            "{label}"
+        );
+    }
 }

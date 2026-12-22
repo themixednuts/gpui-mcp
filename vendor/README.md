@@ -193,13 +193,13 @@ workspace `Cargo.toml` doesn't match its `.json` file.
   patch, and against `gpui` 0.3.0 and `gpui-pre` 0.3.9 without the grid patch.
 - `gpui-mcp-html` builds, passes its tests and passes Clippy against the
   vendored `gpui` and `gpui-pre`.
-- The Kit demo (GPUI Kit 0.8.0 on `gpui-pre`) builds and passes its tests.
+- The Kit demo (GPUI Kit 1.1.0 on `gpui`) builds and passes its tests.
 - The `gpui-pre` and `gpui-ce` backends build and pass their tests on Rust
   1.95, the oldest version the bridge supports, on Linux. GPUI 0.3.0 needs a
   newer Rust (its macros call `str::trim_prefix`), so the `zed` backend builds
   with the workspace toolchain, 1.100.0, the toolchain GPUI pins.
 - Fresh apps that install the bridge from the pushed Git commit build: GPUI
-  Kit 1.0 on `gpui`, GPUI Kit 0.8 on `gpui-pre`, and `gpui-ce`. In each, the
+  Kit 1.1 on `gpui`, GPUI Kit 0.8 on `gpui-pre`, and `gpui-ce`. In each, the
   app's GPUI crates and the bridge must share a single patched GPUI.
 
 To run that last check yourself against a pushed commit:
@@ -210,10 +210,12 @@ cargo xtask check-consumer --backend gpui-kit-0.8 --repository https://github.co
 cargo xtask check-consumer --backend gpui-ce --repository https://github.com/themixednuts/gpui-mcp --rev <full-commit-sha> --target-dir target
 ```
 
-The Kit demo is a separate workspace. Cargo would otherwise turn on both the
-`zed` and `gpui-pre` features of the bridge at once, which is not allowed. For
-the same reason, `--all-features` on the main workspace fails on purpose. The demo covers GPUI Kit 0.8 on `gpui-pre`; the `gpui-kit` consumer check
-covers GPUI Kit 1.0 apps.
+The Kit demo is a separate workspace, so GPUI Kit's components stay out of the
+main workspace's lockfile and builds. It patches `gpui-pre` too, although it
+doesn't use it: Cargo locks the bridge's optional backends as well, and only
+the vendored `gpui-pre` can share a lockfile with GPUI Kit 1.x. GPUI Kit 0.8
+is covered by its consumer check. `--all-features` on the main workspace fails
+on purpose, because the bridge allows only one backend at a time.
 
 ### Adding a new version
 
@@ -223,7 +225,7 @@ When GPUI, GPUI Kit or `gpui-ce` moves to a new version:
 2. Copy the newest folder in `patches/<crate>/` to the new version and fix
    any patches that no longer apply.
 3. Update the crate's version requirement in the workspace `Cargo.toml`. For
-   `gpui-pre`, also update the Kit demo's pin.
+   `gpui`, also update the Kit demo's GPUI Kit pin.
 4. Add the previous version to the `patch-series` job in
    `.github/workflows/ci.yml`.
 5. Run `cargo xtask vendor --crate <crate>` and update the
@@ -235,7 +237,7 @@ When GPUI, GPUI Kit or `gpui-ce` moves to a new version:
    cargo test -p gpui-mcp --no-default-features --features gpui-ce,test-support --locked
    ```
 
-   For `gpui-pre`, also run
+   For `gpui`, also run
    `cargo test --manifest-path examples/gpui-kit/Cargo.toml --locked`.
 
 To drop an old version, delete its folder, remove it from `<crate>.json` and

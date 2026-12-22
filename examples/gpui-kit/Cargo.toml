@@ -2,22 +2,26 @@
 name = "gpui-mcp-kit-demo"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.96"
+rust-version = "1.100"
 license = "Apache-2.0"
 publish = false
 
-# Separate workspace: Cargo features are additive, and the Zed demos must not
-# enable their backend on the bridge used by this gpui-pre application.
+# Separate workspace, resolved as an app of its own: GPUI Kit and its
+# components stay out of the main workspace's lockfile and builds.
 [workspace]
 resolver = "3"
 
 [dependencies]
-gpui-kit = "=0.8.0"
-gpui-mcp = { path = "../../crates/gpui-mcp", default-features = false, features = ["gpui-pre"] }
+gpui-kit = "=1.1.0"
+gpui-mcp = { path = "../../crates/gpui-mcp" }
 
 [dev-dependencies]
-gpui-kit = { version = "=0.8.0", features = ["test-support"] }
-gpui-mcp = { path = "../../crates/gpui-mcp", default-features = false, features = ["gpui-pre", "test-support"] }
+gpui-kit = { version = "=1.1.0", features = ["test-support"] }
+gpui-mcp = { path = "../../crates/gpui-mcp", features = ["test-support"] }
 
 [patch.crates-io]
+gpui = { path = "../../vendor/gpui" }
+gpui_renderer_d3d11 = { path = "../../vendor/gpui_renderer_d3d11" }
+# Only the bridge's unused gpui-pre backend needs this: Cargo locks it anyway,
+# and the vendored copy can share a lockfile with GPUI Kit 1.x.
 gpui-pre = { path = "../../vendor/gpui-pre" }
