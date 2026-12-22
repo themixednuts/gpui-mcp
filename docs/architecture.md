@@ -48,7 +48,7 @@ one owner; the others call it rather than re-implementing it.
   → the gpui-mcp bridge (MCP), → GPUI Kit components, → htmlswap's GPUI Kit
   code generator (export).
 - **gpui-mcp-html** → htmlswap (compile and lower), → `gpui_base::motion` and
-  `gpui-view-transitions` (motion; the default on the `gpui-pre` backend), →
+  `gpui-view-transitions` (motion, on the `zed` backend), →
   gpui-mcp (automation and semantics).
 - **gpui-view-transitions** → `gpui_base::motion` and GPUI only. It knows no
   HTML or CSS: callers hand it each name's `NameStyle` and draw the outgoing
@@ -66,11 +66,11 @@ one owner; the others call it rather than re-implementing it.
    GPUI. A feature the code generator cannot emit is not supported by
    `LiveHtml` either, and both report the same diagnostic.
 2. **One motion runtime.** Transitions, animations and view transitions run
-   on `gpui_base::motion` in both back ends; it is the default wherever GPUI
-   Kit is. On the `gpui` 0.3.0 backend (the `zed` feature) `LiveHtml`
-   applies end states without animating. GPUI Kit 1.0 moved to `gpui` 0.3.0,
-   so its `gpui-base` 1.0 could drive motion there too; that is not wired up
-   yet.
+   on `gpui_base::motion` in both back ends. `LiveHtml` uses GPUI Kit 1.0's
+   `gpui-base` on the `gpui` 0.3.0 backend (the `zed` feature). On
+   `gpui-pre` it applies end states without animating: GPUI Kit before 1.0
+   pins `gpui-pre-macros` 0.3.9 or older and GPUI Kit 1.0 pins 0.3.16, so
+   one workspace can't lock both `gpui-base` releases.
 3. **GPUI-expressible only.** The lowering covers what GPUI can draw: no
    general transforms beyond translation, no gradients or filters until GPUI
    has them. Unsupported CSS is a diagnostic, never a silent approximation.
@@ -78,8 +78,8 @@ one owner; the others call it rather than re-implementing it.
    follow the CSS specifications; state pseudo-classes apply to the element
    they are written on (`.card:hover .title` lowers to a GPUI group hover).
 5. **Version ranges, not pins.** Dependencies accept every release they work
-   with (`gpui-pre >=0.3.5, <=0.3.9`, `gpui-base >=0.6.4, <0.9`), and CI tests
-   each supported release. A pin is only for a vendored tree or an upstream
+   with (`gpui-pre >=0.3.5, <=0.3.9`, `gpui-base` 1.x), and CI tests each
+   supported `gpui-pre` release. A pin is only for a vendored tree or an upstream
    that pins itself.
 
 ## Migration status
@@ -89,10 +89,10 @@ one owner; the others call it rather than re-implementing it.
 | `LiveHtml` parsed CSS strings every frame | Maps htmlswap's typed lowering (`gpui_style`), cached per element and state | Done |
 | `LiveHtml` and the code generator each decided how CSS maps to GPUI | htmlswap's `computed::gpui::plan` decides once (including what is approximate or unsupported); `LiveHtml` applies it and the code generator prints it | Done |
 | Lengths were folded to pixels at a fixed 16px rem and viewport | `rem` and viewport units stay symbolic until the window resolves them | Done |
-| `LiveHtml` had its own transition and animation engine | `gpui_base::motion` on the `gpui-pre` backend; end states on Zed | Done |
+| `LiveHtml` had its own transition and animation engine | `gpui_base::motion` (GPUI Kit 1.0) on the `zed` backend; end states on `gpui-pre` | Done |
 | htmlswap attached dynamic pseudo-classes to the subject element | State attached to the element written on (`ElementState { ancestor }`) | Done |
 | View-transition elements inside `LiveHtml` | `gpui-view-transitions` crate on `gpui_base::motion`; `LiveHtml` keeps only CSS-to-style mapping and inert drawing of the old document | Done |
-| `gpui-mcp-html` pinned one GPUI Kit release | `gpui-base >=0.6.4, <0.9`: a Kit release for every gpui-pre the bridge supports (0.3.5–0.3.9), each tested in CI | Done |
+| `gpui-mcp-html` motion ran only on GPUI Kit before 1.0 (`gpui-base >=0.6.4, <0.9`) | `gpui-base` 1.x on `gpui` 0.3.0, the default backend | Done |
 | htmlswap code generators target `gpui` 0.2.2 and `gpui-component` 0.5.1 | `GpuiTarget::Kit` (`--gpui-kit`): `gpui-pre` 0.3 and `gpui-component` 0.7, styles from the shared plan, `:hover` transitions on `gpui_base::motion` | Done |
 | Generated GPUI Kit code animates `@keyframes` and view transitions | `gpui_base::motion::animate_keyframes`; view transitions need the app to provide its outgoing state | Next |
 | gpui-studio on Zed `gpui` 0.2.2, themes via generated CSS strings | GPUI Kit on gpui-pre; themes as CSS custom properties | Planned |

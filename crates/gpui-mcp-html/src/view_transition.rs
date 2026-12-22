@@ -6,8 +6,8 @@
 //! elements are named, how author CSS styles each name's pseudo-elements,
 //! and the outgoing document the renderer draws again inertly.
 //!
-//! On the Zed backend, which GPUI Kit does not support, transitions apply
-//! their end state at once, as transitions and animations do there.
+//! On the `gpui-pre` backend (GPUI Kit before 1.0), transitions apply their
+//! end state at once, as transitions and animations do there.
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -104,14 +104,14 @@ pub(crate) struct OldState {
     pub(crate) disclosures: HashMap<ElementId, bool>,
 }
 
-#[cfg(feature = "gpui-pre")]
+#[cfg(feature = "zed")]
 pub(crate) use kit::DocumentTransitions;
-#[cfg(not(feature = "gpui-pre"))]
+#[cfg(not(feature = "zed"))]
 pub(crate) use off::DocumentTransitions;
 
-/// Without GPUI Kit's motion runtime, a transition applies its end state at
+/// On `gpui-pre`, a transition applies its end state at
 /// once: nothing is captured, and the incoming state draws as is.
-#[cfg(not(feature = "gpui-pre"))]
+#[cfg(not(feature = "zed"))]
 mod off {
     use std::rc::Rc;
     use std::time::Instant;
@@ -174,7 +174,7 @@ mod off {
     }
 }
 
-#[cfg(feature = "gpui-pre")]
+#[cfg(feature = "zed")]
 mod kit {
     use std::cell::{Cell, RefCell};
     use std::rc::Rc;

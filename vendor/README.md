@@ -106,6 +106,15 @@ way. This includes the parts GPUI Kit depends on:
 The Kit demo's tests cover control states, focus, Unicode text replacement and
 redaction.
 
+`gpui-pre` also carries `local-macros.patch`, which builds it with its own
+`gpui-pre-macros` release, copied unpatched into `gpui-pre/macros/` (its
+checksum is in `gpui-pre.json`). Cargo locks every optional dependency of the
+workspace's crates, and gpui-pre 0.3.9 pins `gpui-pre-macros` 0.3.9 while
+GPUI Kit 1.0's `gpui-base`, which `gpui-mcp-html` uses for motion, pins
+0.3.16. Two crates.io releases that close can't share a lockfile, but a path
+copy is a different package to Cargo, so both resolve. The patch can't be
+left out.
+
 ### Supported versions
 
 | Crate | Versions | Vendored here |
@@ -116,7 +125,7 @@ redaction.
 | `gpui-ce` | 0.2.2 | 0.2.2 |
 
 Each version of `gpui`, `gpui-pre` and `gpui-ce` has its own folder in
-`patches/<crate>/<version>/` with three patches, applied in this order:
+`patches/<crate>/<version>/` with its patches, applied in this order:
 
 1. `automation.patch`: everything the bridge needs.
 2. `font-fallback.patch`: keeps the requested weight and style when a font
@@ -130,6 +139,8 @@ Each version of `gpui`, `gpui-pre` and `gpui-ce` has its own folder in
    `grid_template_rows`, `grid_auto_columns`, `grid_auto_rows`,
    `grid_auto_flow`, `grid_column` and `grid_row`. `gpui-mcp-html` needs it to
    render `grid-template-*`; the bridge doesn't, so it can be skipped.
+4. `local-macros.patch` (`gpui-pre` only): builds `gpui-pre` with the
+   `gpui-pre-macros` copy in `macros/`; see above. It can't be skipped.
 
 The patches differ slightly between versions because the GPUI code they
 change differs:
@@ -201,12 +212,8 @@ cargo xtask check-consumer --backend gpui-ce --repository https://github.com/the
 
 The Kit demo is a separate workspace. Cargo would otherwise turn on both the
 `zed` and `gpui-pre` features of the bridge at once, which is not allowed. For
-the same reason, `--all-features` on the main workspace fails on purpose. The
-demo stays on GPUI Kit 0.8: Cargo locks every optional dependency of a path
-dependency, and the bridge's optional `gpui-pre` (0.3.9 at most) conflicts
-with the `gpui-pre-macros` 0.3.16 that GPUI Kit 1.0 pins. Apps that install
-the bridge from Git don't lock unused optional dependencies, so GPUI Kit 1.0
-apps are unaffected; the `gpui-kit` consumer check covers them.
+the same reason, `--all-features` on the main workspace fails on purpose. The demo covers GPUI Kit 0.8 on `gpui-pre`; the `gpui-kit` consumer check
+covers GPUI Kit 1.0 apps.
 
 ### Adding a new version
 

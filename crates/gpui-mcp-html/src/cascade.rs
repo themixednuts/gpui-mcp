@@ -183,7 +183,7 @@ pub(crate) fn supported(variant: &RenderStyleVariant) -> bool {
 /// Whether a condition holds in an environment, for rules outside the
 /// element tree (view-transition pseudo-elements). Interaction states do
 /// not apply there.
-#[cfg(feature = "gpui-pre")]
+#[cfg(feature = "zed")]
 pub(crate) fn condition_holds(
     condition: &RenderStyleCondition,
     environment: &Environment<'_>,
@@ -294,8 +294,8 @@ pub(crate) struct Computed {
     pub(crate) transitions: Vec<Transition>,
     pub(crate) animations: Vec<Animation>,
     /// The typed style with `@starting-style` applied, when the element has
-    /// one. Only GPUI Kit's motion runtime animates from it.
-    #[cfg_attr(not(feature = "gpui-pre"), allow(dead_code))]
+    /// one. Only the `zed` backend's motion runtime animates from it.
+    #[cfg_attr(not(feature = "zed"), allow(dead_code))]
     pub(crate) starting: Option<ComputedStyle>,
 }
 

@@ -2353,7 +2353,7 @@ dependencies = [
  "futures",
  "gpui-fast",
  "gpui-pre",
- "gpui-pre-macros",
+ "gpui-pre-macros 0.3.9 (registry+https://github.com/rust-lang/crates.io-index)",
  "gpui-pre-sum-tree",
  "html5ever",
  "instant",
@@ -2395,7 +2395,7 @@ dependencies = [
  "gpui-fast",
  "gpui-kit-assets",
  "gpui-pre",
- "gpui-pre-macros",
+ "gpui-pre-macros 0.3.9 (registry+https://github.com/rust-lang/crates.io-index)",
  "gpui-pre-sum-tree",
  "instant",
  "itertools 0.13.0",
@@ -2764,7 +2764,7 @@ dependencies = [
  "gpui-fast-platform",
  "gpui-kit-assets",
  "gpui-pre",
- "gpui-pre-macros",
+ "gpui-pre-macros 0.3.9 (registry+https://github.com/rust-lang/crates.io-index)",
  "gpui-pre-platform",
  "gpui-pre-web",
 ]
@@ -2856,7 +2856,7 @@ dependencies = [
  "getrandom 0.3.4",
  "gpui-pre-collections",
  "gpui-pre-http-client",
- "gpui-pre-macros",
+ "gpui-pre-macros 0.3.9",
  "gpui-pre-refineable",
  "gpui-pre-scheduler",
  "gpui-pre-shared-string",
@@ -3091,6 +3091,17 @@ dependencies = [
  "smallvec",
  "strum",
  "uuid",
+]
+
+[[package]]
+name = "gpui-pre-macros"
+version = "0.3.9"
+dependencies = [
+ "heck 0.5.0",
+ "proc-macro-crate",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]

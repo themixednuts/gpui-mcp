@@ -12,17 +12,18 @@ default = ["zed", "json", "ron"]
 # The live renderer. It needs a GPUI backend: `zed` (the default) or `gpui-pre`
 # (GPUI Kit). Select exactly one, as for gpui-mcp itself.
 runtime = ["dep:gpui-mcp", "dep:htmlswap"]
-zed = ["runtime", "dep:gpui", "gpui-mcp/zed"]
-# GPUI Kit's backend. CSS transitions and @keyframes run on GPUI Kit's motion
-# runtime (`gpui_base::motion`), which generated GPUI Kit code uses too. On
-# `zed`, animated properties take their end values at once.
-gpui-pre = [
+# GPUI 0.3, which GPUI Kit 1.0 uses. CSS transitions, @keyframes and view
+# transitions run on GPUI Kit's motion runtime (`gpui_base::motion`), which
+# generated GPUI Kit code uses too.
+zed = [
     "runtime",
-    "dep:gpui_pre",
+    "dep:gpui",
     "dep:gpui-base",
     "dep:gpui-view-transitions",
-    "gpui-mcp/gpui-pre",
+    "gpui-mcp/zed",
 ]
+# GPUI Kit before 1.0. Animated properties take their end values at once.
+gpui-pre = ["runtime", "dep:gpui_pre", "gpui-mcp/gpui-pre"]
 # GPUI test contexts for this crate's tests and for apps testing rendered HTML.
 test-support = ["gpui?/test-support", "gpui_pre?/test-support", "gpui-mcp/test-support"]
 dev-watch = ["runtime", "dep:notify", "ron"]

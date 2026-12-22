@@ -1,6 +1,6 @@
 [package]
 name = "gpui-view-transitions"
-description = "CSS view transitions for GPUI Kit, on gpui_base::motion"
+description = "CSS view transitions for GPUI and GPUI Kit 1.0, on gpui_base::motion"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,11 +8,11 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-gpui_pre.workspace = true
+gpui.workspace = true
 gpui-base.workspace = true
 
 [dev-dependencies]
-gpui_pre = { workspace = true, features = ["test-support"] }
+gpui = { workspace = true, features = ["test-support"] }
 
 [lints]
 workspace = true

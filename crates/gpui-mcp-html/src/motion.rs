@@ -1,11 +1,13 @@
 //! CSS transitions and `@keyframes` for the live renderer.
 //!
-//! On the `gpui-pre` backend (GPUI Kit) they run on GPUI Kit's motion runtime
-//! (`gpui_base::motion`), the same runtime generated GPUI Kit code uses, so
-//! the Studio canvas and an exported app animate identically. The values
-//! come from htmlswap's typed lowering: `AnimatableProperty` says what a rule
-//! animates and `AnimatedValue` how values blend. Without the feature (the
-//! Zed GPUI backend), properties take their end values at once.
+//! On the `zed` backend (GPUI 0.3, which GPUI Kit 1.0 uses) they run on GPUI
+//! Kit's motion runtime (`gpui_base::motion`), the same runtime generated
+//! GPUI Kit code uses, so the Studio canvas and an exported app animate
+//! identically. The values come from htmlswap's typed lowering:
+//! `AnimatableProperty` says what a rule animates and `AnimatedValue` how
+//! values blend. On the `gpui-pre` backend (GPUI Kit before 1.0), properties
+//! take their end values at once: its motion runtime can't share a lockfile
+//! with GPUI Kit 1.0's.
 
 use gpui::{
     AnyElement, App, Bounds, Element, ElementId as GpuiElementId, GlobalElementId,
@@ -17,7 +19,7 @@ use htmlswap::{RenderMotionPlan, StyleDeclaration};
 use crate::cascade::Computed;
 
 /// What one element animates this frame.
-#[cfg_attr(not(feature = "gpui-pre"), allow(dead_code))]
+#[cfg_attr(not(feature = "zed"), allow(dead_code))]
 pub(crate) struct Inputs<'a> {
     /// The element's runtime id, which keys its motion state.
     pub(crate) key: &'a str,
@@ -54,16 +56,16 @@ pub(crate) fn has_motion(computed: &Computed) -> bool {
             .any(|animation| animation.name.is_some())
 }
 
-#[cfg(feature = "gpui-pre")]
+#[cfg(feature = "zed")]
 pub(crate) use kit::{animate, duration, easing, frames, keyframes, timing};
 
-/// Without GPUI Kit's motion runtime, values take their end state at once.
-#[cfg(not(feature = "gpui-pre"))]
+/// On `gpui-pre`, values take their end state at once.
+#[cfg(not(feature = "zed"))]
 pub(crate) fn animate(_: &Inputs<'_>, _: &mut Window, _: &mut App) -> Output {
     Output::default()
 }
 
-#[cfg(feature = "gpui-pre")]
+#[cfg(feature = "zed")]
 mod kit {
     use std::time::Duration;
 

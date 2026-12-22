@@ -310,11 +310,12 @@ patches are kept working.
   Custom-drawn components only show what they annotate.
 - In Kit 0.7.0, disabled controls report `enabled: true` and read-only inputs
   don't report `read_only`. Kit doesn't publish these states yet.
-- `gpui-mcp-html` works with GPUI Kit too: add it with
-  `default-features = false, features = ["gpui-pre", "json", "ron"]`. Its CSS
-  transitions and animations run on GPUI Kit's `gpui_base::motion`, which it
-  resolves to the Kit release matching your gpui-pre (0.6.4+ for 0.3.5 and
-  0.3.6, 0.7 for 0.3.7 and 0.3.8, 0.8 for 0.3.9). Its
+- `gpui-mcp-html` runs CSS transitions, `@keyframes` and view transitions on
+  GPUI Kit 1.0's `gpui_base::motion`, the runtime generated GPUI Kit code
+  uses, with the default `zed` backend. It works with GPUI Kit before 1.0 as
+  well (`default-features = false, features = ["gpui-pre", "json", "ron"]`),
+  but there animated properties take their end values at once: GPUI Kit's
+  older motion runtime can't share a lockfile with GPUI Kit 1.0's. Its
   `grid-template-*` support needs the `grid.patch` described below, which the
   `[patch]` recipe already includes.
 
