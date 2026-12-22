@@ -2,8 +2,9 @@ use super::{
     ClickElementArgs, ClickPointArgs, DragElementArgs, DragPointArgs, ElementArgs, GpuiMcp,
     InputCommand, Json, KeyArgs, MouseButton, NodeAction, Operation, Parameters, Point,
     PointerButtonArgs, PointerCommand, PointerMoveArgs, Role, ScrollArgs, ScrollPointArgs,
-    SetTextArgs, SetValueArgs, ToolRouter, TypeTextArgs, Value, ack_json, encode_error, get_node,
-    json, object_output, require_bounds, tool, tool_router, validate_pointer_point, validate_value,
+    SetTextArgs, SetValueArgs, ToolRouter, TypeTextArgs, Value, ack_json, encode_error, get_input,
+    get_node, json, object_output, require_bounds, tool, tool_router, validate_pointer_point,
+    validate_value,
 };
 
 #[tool_router(router = input_router)]
@@ -255,9 +256,8 @@ impl GpuiMcp {
         &self,
         Parameters(args): Parameters<ElementArgs>,
     ) -> Result<Json<Value>, String> {
-        self.element_with_action(&args.id, NodeAction::Focus)
-            .await?;
-        self.ack_after_frame(Operation::Focus { node_id: args.id })
+        let node = self.input_with_action(&args.id, NodeAction::Focus).await?;
+        self.ack_after_frame(Operation::Focus { node_id: node.id })
             .await?;
         Ok(ack_json("focused"))
     }
@@ -268,7 +268,7 @@ impl GpuiMcp {
         Parameters(args): Parameters<ElementArgs>,
     ) -> Result<Json<Value>, String> {
         let tree = self.tree().await?;
-        let text = get_node(&tree, &args.id)?
+        let text = get_input(&tree, &args.id, |node| node.text.is_some())?
             .text
             .as_ref()
             .ok_or_else(|| format!("element {:?} has no text", args.id))?;
@@ -278,19 +278,19 @@ impl GpuiMcp {
     }
 
     #[tool(
-        description = "Focus an editable element and replace its text through GPUI's active input handler."
+        description = "Focus an editable element and replace its text through GPUI's active input handler. The ID of an element that directly holds one text input, such as an input's frame, works too."
     )]
     async fn set_text(
         &self,
         Parameters(args): Parameters<SetTextArgs>,
     ) -> Result<Json<Value>, String> {
         let node = self
-            .element_with_action(&args.id, NodeAction::SetText)
+            .input_with_action(&args.id, NodeAction::SetText)
             .await?;
         if node.text.as_ref().is_none_or(|text| text.redacted) {
             return Err("element is not an editable non-secret text field".to_owned());
         }
-        self.ack_after_frame(Operation::Focus { node_id: args.id })
+        self.ack_after_frame(Operation::Focus { node_id: node.id })
             .await?;
         self.dispatch_input(InputCommand::ReplaceText { text: args.text })
             .await?;
@@ -303,7 +303,7 @@ impl GpuiMcp {
         Parameters(args): Parameters<ElementArgs>,
     ) -> Result<Json<Value>, String> {
         let tree = self.tree().await?;
-        let value = get_node(&tree, &args.id)?
+        let value = get_input(&tree, &args.id, |node| node.value.is_some())?
             .value
             .as_ref()
             .ok_or_else(|| format!("element {:?} has no value", args.id))?;
@@ -320,7 +320,11 @@ impl GpuiMcp {
         Parameters(args): Parameters<SetValueArgs>,
     ) -> Result<Json<Value>, String> {
         let tree = self.tree().await?;
-        let node = get_node(&tree, &args.id)?.clone();
+        // Checkable controls publish a state rather than a value.
+        let node = get_input(&tree, &args.id, |node| {
+            node.value.is_some() || node.state.checked.is_some()
+        })?
+        .clone();
 
         match node.role {
             Role::TextInput | Role::SearchInput | Role::Combobox
@@ -332,8 +336,10 @@ impl GpuiMcp {
                     .as_ref()
                     .ok_or_else(|| format!("element {:?} has no value", args.id))?;
                 validate_value(&args.value, value)?;
-                self.ack_after_frame(Operation::Focus { node_id: args.id })
-                    .await?;
+                self.ack_after_frame(Operation::Focus {
+                    node_id: node.id.clone(),
+                })
+                .await?;
                 self.dispatch_input(InputCommand::ReplaceText { text: args.value })
                     .await?;
             }

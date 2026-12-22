@@ -629,14 +629,14 @@ impl GpuiMcp {
 
     async fn element_with_action(&self, id: &str, action: NodeAction) -> Result<UiNode, String> {
         let tree = self.tree().await?;
-        let node = get_node(&tree, id)?;
-        if !node.state.visible || !node.state.enabled {
-            return Err(format!("element {id:?} is not visible and enabled"));
-        }
-        if !node.actions.contains(&action) {
-            return Err(format!("element {id:?} does not support {action:?}"));
-        }
-        Ok(node.clone())
+        require_action(get_node(&tree, id)?, action).cloned()
+    }
+
+    /// Like `element_with_action`, for the input that `id` names.
+    async fn input_with_action(&self, id: &str, action: NodeAction) -> Result<UiNode, String> {
+        let tree = self.tree().await?;
+        let node = get_input(&tree, id, |node| node.actions.contains(&action))?;
+        require_action(node, action).cloned()
     }
 
     async fn wait_for_tree(&self, generation: u64, wait: Duration) -> Result<UiTree, String> {
@@ -1284,6 +1284,50 @@ fn get_node<'a>(tree: &'a UiTree, id: &str) -> Result<&'a UiNode, String> {
         .ok_or_else(|| format!("semantic element {id:?} was not found"))
 }
 
+/// The element an input tool acts on when it is given `id`.
+///
+/// That is the element itself if it `supports` the operation. An app's ID for a
+/// composite input can name the frame around the editor instead, as with GPUI
+/// Kit, so an element with one text input among its direct children stands for
+/// that input.
+fn get_input<'a>(
+    tree: &'a UiTree,
+    id: &str,
+    supports: impl Fn(&UiNode) -> bool,
+) -> Result<&'a UiNode, String> {
+    let node = get_node(tree, id)?;
+    if supports(node) || is_text_input(node) {
+        return Ok(node);
+    }
+    let mut inputs = node
+        .children
+        .iter()
+        .filter_map(|child| tree.nodes.get(child))
+        .filter(|child| is_text_input(child));
+    Ok(match (inputs.next(), inputs.next()) {
+        (Some(input), None) => input,
+        _ => node,
+    })
+}
+
+const fn is_text_input(node: &UiNode) -> bool {
+    matches!(
+        node.role,
+        Role::TextInput | Role::SearchInput | Role::Combobox
+    )
+}
+
+fn require_action(node: &UiNode, action: NodeAction) -> Result<&UiNode, String> {
+    let id = &node.id;
+    if !node.state.visible || !node.state.enabled {
+        return Err(format!("element {id:?} is not visible and enabled"));
+    }
+    if !node.actions.contains(&action) {
+        return Err(format!("element {id:?} does not support {action:?}"));
+    }
+    Ok(node)
+}
+
 fn require_bounds(node: &UiNode) -> Result<Rect, String> {
     node.bounds
         .filter(|bounds| bounds.is_valid())
@@ -1547,13 +1591,15 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
-    use gpui_mcp_protocol::{BridgeResult, FrameStats, NodeState, Operation, PendingFrame, UiNode};
+    use gpui_mcp_protocol::{
+        BridgeResult, FrameStats, NodeAction, NodeState, Operation, PendingFrame, UiNode,
+    };
     use serde_json::json;
 
     use super::{
         FindArgs, MAX_SETTLE_FRAMES, Role, StartVideoRecordingArgs, UiTree, WaitStateArgs,
-        default_result_limit_for_test, find_nodes, settle_pending_frames, settle_requested_frames,
-        state_matches, tree_diff,
+        default_result_limit_for_test, find_nodes, get_input, settle_pending_frames,
+        settle_requested_frames, state_matches, tree_diff,
     };
 
     fn stats(frame_count: u64) -> BridgeResult {
@@ -1713,6 +1759,65 @@ mod tests {
         assert_eq!(settled.frame_count, MAX_SETTLE_FRAMES as u64);
         assert_eq!(script.operations().len(), MAX_SETTLE_FRAMES * 2);
         Ok(())
+    }
+
+    fn tree_of(nodes: &[(&str, Role, &[&str], &[NodeAction])]) -> UiTree {
+        let nodes = nodes.iter().map(|(id, role, children, actions)| {
+            let node = UiNode {
+                id: (*id).to_owned(),
+                parent: None,
+                children: children.iter().map(|child| (*child).to_owned()).collect(),
+                role: *role,
+                label: None,
+                description: None,
+                bounds: None,
+                state: NodeState::default(),
+                actions: actions.to_vec(),
+                text: None,
+                value: None,
+                metadata: BTreeMap::new(),
+            };
+            ((*id).to_owned(), node)
+        });
+        UiTree {
+            generation: 1,
+            roots: Vec::new(),
+            nodes: nodes.collect(),
+            diagnostics: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn input_tools_accept_the_id_of_an_inputs_frame() {
+        let edit = [NodeAction::Focus, NodeAction::SetText];
+        let tree = tree_of(&[
+            ("form", Role::Group, &["name", "row"], &[]),
+            ("name", Role::Group, &["icon", "editor"], &[]),
+            ("icon", Role::Image, &[], &[]),
+            ("editor", Role::TextInput, &[], &edit),
+            ("row", Role::Group, &["first", "last"], &[]),
+            ("first", Role::TextInput, &[], &edit),
+            ("last", Role::SearchInput, &[], &edit),
+            ("list", Role::Group, &["filter"], &[NodeAction::Focus]),
+            ("filter", Role::TextInput, &[], &edit),
+            ("locked", Role::TextInput, &["inner"], &[]),
+            ("inner", Role::TextInput, &[], &edit),
+        ]);
+        let target = |id, action| {
+            get_input(&tree, id, |node| node.actions.contains(&action)).map(|node| node.id.as_str())
+        };
+
+        assert_eq!(target("name", NodeAction::SetText), Ok("editor"));
+        assert_eq!(target("editor", NodeAction::SetText), Ok("editor"));
+        // An element that supports the action itself keeps it.
+        assert_eq!(target("list", NodeAction::Focus), Ok("list"));
+        assert_eq!(target("list", NodeAction::SetText), Ok("filter"));
+        // Two inputs are ambiguous, and a distant one is not a frame's own.
+        assert_eq!(target("row", NodeAction::SetText), Ok("row"));
+        assert_eq!(target("form", NodeAction::SetText), Ok("form"));
+        // A read-only input is never swapped for another one.
+        assert_eq!(target("locked", NodeAction::SetText), Ok("locked"));
+        assert!(target("missing", NodeAction::SetText).is_err());
     }
 
     #[test]

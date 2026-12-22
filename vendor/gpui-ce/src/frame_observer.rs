@@ -501,27 +501,30 @@ impl FrameBuilder {
     /// prepaint but does not know about Element::frame_node. Its accessibility
     /// hooks registered the node; the inner Interactivity supplies these facts
     /// before children contribute text. Only the same open node may be refined.
+    ///
+    /// A wrapper without a role registers no node, so its Div is recorded here
+    /// as it would be unwrapped. Returns whether that opened a node, which the
+    /// caller passes to `exit` once the children are prepainted.
     pub(crate) fn refine_interactivity(
         &mut self,
         global_id: Option<&GlobalElementId>,
         data: FrameNodeData,
-    ) {
+        bounds: Bounds<Pixels>,
+    ) -> bool {
         if !self.enabled {
-            return;
+            return false;
         }
         let Some(id) = global_id.map(GlobalElementId::accesskit_node_id) else {
-            return;
+            return false;
         };
         let Some(node) = self
             .parents
             .last()
             .and_then(|parent| self.nodes.get_mut(parent.index))
+            .filter(|node| node.accessibility_id == id)
         else {
-            return;
+            return self.enter(global_id, Some(data), bounds);
         };
-        if node.accessibility_id != id {
-            return;
-        }
         node.redacted |= data.redacted;
         for action in data.actions {
             if !node.actions.contains(&action) {
@@ -531,6 +534,7 @@ impl FrameBuilder {
         for (key, value) in data.metadata {
             node.metadata.entry(key).or_insert(value);
         }
+        false
     }
 
     /// Return the index of `parent`'s node in this builder, when it is still

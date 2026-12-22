@@ -311,9 +311,11 @@ patches are kept working.
 - In Kit 1.1.0, disabled buttons and checkboxes report `enabled: false`.
   Disabled and read-only inputs don't report either state, because Kit doesn't
   publish it, but they leave `set_text` out of their `actions`.
-- In Kit 1.1.0, inputs are listed under Kit's own `input-state` id. The
-  `.id()` you give an `Input` only appears in the node's `gpui_path` metadata.
-  Set `aria_label` (or a placeholder) and find inputs by role and label.
+- In Kit 1.1.0, the `.id()` you give an `Input` names the input's frame, and
+  the editor inside it is listed separately under Kit's own `input-state` id.
+  `set_text`, `set_value`, `focus_element`, `get_text_info` and `get_value`
+  accept your id and act on the editor. The label, text and state are on the
+  editor's node.
 - `gpui-mcp-html` runs CSS transitions, `@keyframes` and view transitions on
   GPUI Kit 1.0's `gpui_base::motion`, the runtime generated GPUI Kit code
   uses, with the default `zed` backend. It works with GPUI Kit before 1.0 as
